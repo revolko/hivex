@@ -72,7 +72,8 @@ defmodule Hivex.MixProject do
       {:multipart, "~> 0.6"},
       {:plug, "~> 1.19"},
       {:hackney, "~> 1.9"},
-      {:guardian, "~> 2.4.0"}
+      {:guardian, "~> 2.4.0"},
+      {:hivex_proxy_server, github: "revolko/hivex_proxy", subdir: "/hivex_proxy_server"}
     ]
   end
 
