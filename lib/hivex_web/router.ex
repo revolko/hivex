@@ -42,11 +42,12 @@ defmodule HivexWeb.Router do
     get "/users/settings/confirm-email/:token", UserSettingsController, :confirm_email
     delete "/users/log-out", UserSessionController, :delete
 
-    resources "/workers", WorkerController, except: [:new, :edit, :update]
-    resources "/containers", ContainerController, only: [:index, :show, :create, :delete]
-    resources "/images", ImageController, only: [:index]
-    post "/images/pull", ImageController, :pull
-    post "/images/build", ImageController, :build
+    resources "/workers", WorkerController, except: [:new, :edit, :update] do
+      resources "/containers", ContainerController, only: [:index, :show, :create, :delete]
+      resources "/images", ImageController, only: [:index]
+      post "/images/pull", ImageController, :pull
+      post "/images/build", ImageController, :build
+    end
   end
 
   scope "/api/v1", HivexWeb do
