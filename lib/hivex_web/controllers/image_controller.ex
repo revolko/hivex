@@ -2,9 +2,11 @@ defmodule HivexWeb.ImageController do
   use HivexWeb, :controller
 
   alias DockerEx.Images
+  alias Hivex.Workers
 
-  def index(conn, _params) do
-    {:ok, images} = Images.list_images()
+  def index(conn, %{"worker_id" => worker_id}) do
+    worker = Workers.get_worker!(conn.assigns.current_scope, worker_id)
+    {:ok, images} = Workers.list_worker_images(conn.assigns.current_scope, worker)
 
     # filter named images
     images = Enum.filter(images, fn image -> length(image["RepoTags"]) != 0 end)
