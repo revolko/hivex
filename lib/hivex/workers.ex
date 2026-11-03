@@ -3,14 +3,32 @@ defmodule Hivex.Workers do
   The Workers context.
   """
 
+  require Logger
+
   import Ecto.Query, warn: false
   alias Hivex.Repo
 
   alias Hivex.Workers.Worker
   alias Hivex.Accounts.Scope
 
+  defp send_worker_disconnect(worker_id) do
+    Logger.debug(
+      message: "WORKER DICSONNECT",
+      worker_id: worker_id
+    )
+
+    HivexWeb.Endpoint.broadcast("workers:#{worker_id}", "disconnect", %{})
+  end
+
   defp send_worker_message(worker_id, event, message \\ %{}) do
-    HivexWeb.Endpoint.broadcast("workers:#{worker_id}", event, message)
+    Logger.debug(
+      message: "WORKER MESSAGE",
+      worker_id: worker_id,
+      event: event,
+      message: message
+    )
+
+    HivexWeb.Endpoint.broadcast("hive:#{worker_id}", event, message)
   end
 
   @doc """
@@ -107,7 +125,7 @@ defmodule Hivex.Workers do
 
     with {:ok, worker = %Worker{}} <-
            Repo.delete(worker) do
-      send_worker_message(worker.id, "disconnect")
+      send_worker_disconnect(worker.id)
       {:ok, worker}
     end
   end
@@ -143,6 +161,15 @@ defmodule Hivex.Workers do
     case Repo.get_by(Worker, id: worker_id, access_key_hash: access_key_hash) do
       nil -> false
       _ -> true
+    end
+  end
+
+  def list_worker_images(%Scope{} = scope, %Worker{} = worker) do
+    true = scope.user.id == worker.user_id
+
+    with :ok <- send_worker_message(worker.id, "list_images") do
+      # TODO: prepare a cache to store images to
+      {:ok, []}
     end
   end
 
