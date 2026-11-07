@@ -31,6 +31,10 @@ defmodule Hivex.Workers do
     HivexWeb.Endpoint.broadcast("hive:#{worker_id}", event, message)
   end
 
+  def scope_worker!(%Scope{} = scope, worker_id) do
+    Scope.put_worker(scope, get_worker!(scope, worker_id))
+  end
+
   @doc """
   Returns the list of workers.
 
