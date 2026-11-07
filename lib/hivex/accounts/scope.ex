@@ -18,7 +18,7 @@ defmodule Hivex.Accounts.Scope do
 
   alias Hivex.Accounts.User
 
-  defstruct user: nil
+  defstruct user: nil, worker: nil
 
   @doc """
   Creates a scope for the given user.
@@ -30,4 +30,11 @@ defmodule Hivex.Accounts.Scope do
   end
 
   def for_user(nil), do: nil
+
+  @doc """
+  Adds worker to the existing scope.
+  """
+  def put_worker(%__MODULE__{} = scope, %Hivex.Workers.Worker{} = worker) do
+    %{scope | worker: worker}
+  end
 end
