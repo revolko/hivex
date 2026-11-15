@@ -6,6 +6,8 @@ defmodule HivexWeb.FallbackController do
   """
   use HivexWeb, :controller
 
+  require Logger
+
   # This clause handles errors returned by Ecto's insert/update/delete.
   def call(conn, {:error, %Ecto.Changeset{} = changeset}) do
     conn
@@ -20,5 +22,13 @@ defmodule HivexWeb.FallbackController do
     |> put_status(:not_found)
     |> put_view(html: HivexWeb.ErrorHTML, json: HivexWeb.ErrorJSON)
     |> render(:"404")
+  end
+
+  def call(conn, {:error, reason}) do
+    Logger.error("Unhandled controller error: #{inspect(reason)}")
+
+    conn
+    |> put_status(:internal_server_error)
+    |> json(%{"errors" => ["internal server error"]})
   end
 end
