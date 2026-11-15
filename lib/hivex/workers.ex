@@ -21,7 +21,7 @@ defmodule Hivex.Workers do
     HivexWeb.Endpoint.broadcast("workers:#{worker_id}", "disconnect", %{})
   end
 
-  defp send_worker_message(worker_id, event, message \\ %{}) do
+  defp send_worker_message(worker_id, event, message) do
     Logger.debug(
       message: "WORKER MESSAGE",
       worker_id: worker_id,
@@ -172,16 +172,156 @@ defmodule Hivex.Workers do
     end
   end
 
-  def list_worker_images(%Scope{} = scope, %Worker{} = worker) do
-    true = scope.user.id == worker.user_id
+  defp hash_access_key(access_key) do
+    :crypto.hash(:sha256, access_key)
+  end
 
-    with :ok <- send_worker_message(worker.id, "list_images") do
-      # TODO: prepare a cache to store images to
-      {:ok, []}
+  alias Hivex.Workers.Worker.Image
+
+  @doc """
+  Returns the list of worker_images.
+
+  ## Examples
+
+      iex> list_worker_images(scope)
+      [%Image{}, ...]
+
+  """
+  def list_worker_images(%Scope{worker: %Worker{}} = scope) do
+    Repo.all_by(Image, worker_id: scope.worker.id)
+  end
+
+  @doc """
+  Gets a single image.
+
+  Image is accessible only by:
+   * super user
+   * creator of the image
+   * creator of the worker
+
+  Raises `Ecto.NoResultsError` if the Image does not exist.
+
+  ## Examples
+
+      iex> get_image!(scope, 123)
+      %Image{}
+
+      iex> get_image!(scope, 456)
+      ** (Ecto.NoResultsError)
+
+  """
+  def get_image!(%Scope{user: %User{super: true}}, id) do
+    Repo.get!(Image, id) |> Repo.preload([:worker])
+  end
+
+  def get_image!(%Scope{} = scope, id) do
+    Repo.one!(
+      from i in Image,
+        join: w in assoc(i, :worker),
+        where: i.id == ^id and (i.user_id == ^scope.user.id or w.owner_id == ^scope.user.id),
+        preload: [worker: w]
+    )
+  end
+
+  @doc """
+  Sends a pull image request to worker.
+
+  ## Examples
+
+      iex> pull_image(scope, %{field: value})
+      {:ok, %Image{}}
+
+      iex> pull_image(scope, %{field: bad_value})
+      {:error, %Ecto.Changeset{}}
+
+  """
+  def pull_image(%Scope{worker: %Worker{}} = scope, attrs) do
+    create_image(scope, attrs, &Image.pull_changeset/3)
+  end
+
+  @doc """
+  Sends a build image request to worker.
+
+  ## Examples
+
+      iex> build_image(scope, %{field: value})
+      {:ok, %Image{}}
+
+      iex> build_image(scope, %{field: bad_value})
+      {:error, %Ecto.Changeset{}}
+
+  """
+  def build_image(%Scope{worker: %Worker{}} = scope, attrs) do
+    create_image(scope, attrs, &Image.build_changeset/3)
+  end
+
+  @doc """
+  Refreshes a image.
+
+  The refresh is usefull for fixing failed creates and updates of
+  the existing images.
+
+
+  ## Examples
+
+      iex> refresh_image(image)
+      {:ok, %Image{}}
+
+      iex> refresh_image(image)
+      {:error, %Ecto.Changeset{}}
+
+  """
+  def refresh_image(%Image{} = image) do
+    image_changeset = Ecto.Changeset.change(image, status: :initialized)
+
+    with {:ok, image} <- Repo.update(image_changeset),
+         :ok <- send_create_image_request(image.worker, image) do
+      {:ok, image}
     end
   end
 
-  defp hash_access_key(access_key) do
-    :crypto.hash(:sha256, access_key)
+  @doc """
+  Deletes a image.
+
+  ## Examples
+
+      iex> delete_image(image)
+      {:ok, %Image{}}
+
+      iex> delete_image(image)
+      {:error, %Ecto.Changeset{}}
+
+  """
+  def delete_image(%Image{} = image) do
+    with {:ok, image = %Image{}} <-
+           Repo.delete(image) do
+      # TODO: let worker handle deletes
+      {:ok, image}
+    end
+  end
+
+  defp create_image(%Scope{worker: %Worker{}} = scope, attrs, changeset_fn) do
+    with {:ok, image = %Image{}} <-
+           %Image{}
+           |> changeset_fn.(attrs, scope)
+           |> Repo.insert(),
+         :ok <- send_create_image_request(scope.worker, image) do
+      {:ok, image}
+    end
+  end
+
+  defp send_create_image_request(%Worker{} = worker, %Image{create_type: :built} = image) do
+    send_worker_message(worker.id, "build_image", %{
+      "name" => image.name,
+      "remote_url" => image.remote_url,
+      "tag" => image.tag
+    })
+  end
+
+  defp send_create_image_request(%Worker{} = worker, %Image{create_type: :pulled} = image) do
+    send_worker_message(worker.id, "pull_image", %{
+      "name" => image.name,
+      "tag" => image.tag
+    })
   end
 end

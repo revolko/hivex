@@ -1,4 +1,6 @@
 defmodule HivexWeb.ImageJSON do
+  alias Hivex.Workers.Worker.Image
+
   @doc """
   Renders a list of images.
   """
@@ -13,7 +15,14 @@ defmodule HivexWeb.ImageJSON do
     %{data: data(image)}
   end
 
-  defp data(image) do
-    image
+  defp data(%Image{} = image) do
+    %{
+      id: image.id,
+      name: image.name,
+      tag: image.tag,
+      remote_url: image.remote_url,
+      status: image.status,
+      create_type: image.create_type
+    }
   end
 end

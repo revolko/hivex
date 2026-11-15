@@ -1,32 +1,62 @@
 defmodule HivexWeb.ImageController do
   use HivexWeb, :controller
 
-  alias DockerEx.Images
   alias Hivex.Workers
 
-  def index(conn, %{"worker_id" => worker_id}) do
-    worker = Workers.get_worker!(conn.assigns.current_scope, worker_id)
-    {:ok, images} = Workers.list_worker_images(conn.assigns.current_scope, worker)
+  action_fallback HivexWeb.FallbackController
+  plug :assign_worker_scope when action in [:index, :pull, :build]
 
-    # filter named images
-    images = Enum.filter(images, fn image -> length(image["RepoTags"]) != 0 end)
-
+  def index(conn, _params) do
+    images = Workers.list_worker_images(conn.assigns.current_scope)
     render(conn, :index, images: images)
   end
 
-  def pull(conn, %{"from_image" => from_image} = params) do
-    tag = Map.get(params, "tag", "latest")
-    # TODO: make it async -- it takes too long
-    {:ok, _} = Images.create_image(from_image, tag: tag)
+  def pull(conn, %{"image" => %{} = image_params}) do
+    image_params = maybe_set_default_tag(image_params)
 
-    send_resp(conn, :created, "")
+    with {:ok, image} <- Workers.pull_image(conn.assigns.current_scope, image_params) do
+      conn
+      |> put_status(:created)
+      |> render(:show, image: image)
+    end
   end
 
-  def build(conn, %{"remote_url" => remote_url, "name" => name} = params) do
-    tag = Map.get(params, "tag", "latest")
-    # TODO: make it async -- it takes too long
-    {:ok, _} = Images.build_image(remote_url, name, tag)
+  def build(conn, %{"image" => %{} = image_params}) do
+    image_params = maybe_set_default_tag(image_params)
 
-    send_resp(conn, :created, "")
+    with {:ok, image} <- Workers.build_image(conn.assigns.current_scope, image_params) do
+      conn
+      |> put_status(:created)
+      |> render(:show, image: image)
+    end
+  end
+
+  def refresh(conn, %{"image_id" => image_id}) do
+    image = Workers.get_image!(conn.assigns.current_scope, image_id)
+
+    with {:ok, image} <- Workers.refresh_image(image) do
+      conn
+      |> put_status(:accepted)
+      |> render(:show, image: image)
+    end
+  end
+
+  defp assign_worker_scope(conn, _opts) do
+    %{"worker_id" => worker_id} = conn.params
+
+    assign(
+      conn,
+      :current_scope,
+      Hivex.Workers.scope_worker!(conn.assigns.current_scope, worker_id)
+    )
+  end
+
+  defp maybe_set_default_tag(image_params) do
+    Map.update(image_params, "tag", "latest", fn tag ->
+      case tag do
+        nil -> "latest"
+        tag -> tag
+      end
+    end)
   end
 end
