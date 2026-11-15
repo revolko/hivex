@@ -88,4 +88,190 @@ defmodule Hivex.WorkersTest do
       assert %Ecto.Changeset{} = Workers.change_worker(scope, worker)
     end
   end
+
+  describe "worker_images" do
+    alias Hivex.Workers.Worker.Image
+
+    import Hivex.AccountsFixtures, only: [user_scope_fixture: 0]
+    import Hivex.WorkersFixtures
+
+    @invalid_attrs %{name: nil, tag: nil}
+    @remote_url "https://github.com/hivex/some-image"
+
+    test "list_worker_images/1 returns all images of the scoped worker" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      other_scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+      other_image = image_fixture(other_scope)
+      assert Workers.list_worker_images(scope) == [image]
+      assert Workers.list_worker_images(other_scope) == [other_image]
+    end
+
+    test "get_image!/2 returns the image with given id" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      other_scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+
+      fetched = Workers.get_image!(scope, image.id)
+      assert fetched.id == image.id
+      # refresh_image/1 reads image.worker, so the preload is part of the contract
+      assert fetched.worker.id == scope.worker.id
+
+      assert_raise Ecto.NoResultsError, fn -> Workers.get_image!(other_scope, image.id) end
+    end
+
+    test "pull_image/2 with valid data creates a image" do
+      valid_attrs = %{name: "some name", tag: "some tag"}
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      assert {:ok, %Image{} = image} = Workers.pull_image(scope, valid_attrs)
+      assert image.name == "some name"
+      assert image.tag == "some tag"
+      assert image.create_type == :pulled
+      assert image.status == :initialized
+      assert image.user_id == scope.user.id
+      assert image.worker_id == scope.worker.id
+    end
+
+    test "pull_image/2 with invalid data returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      assert {:error, %Ecto.Changeset{}} = Workers.pull_image(scope, @invalid_attrs)
+    end
+
+    test "build_image/2 with valid data creates a image" do
+      valid_attrs = %{name: "some name", tag: "some tag", remote_url: @remote_url}
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      assert {:ok, %Image{} = image} = Workers.build_image(scope, valid_attrs)
+      assert image.name == "some name"
+      assert image.tag == "some tag"
+      assert image.remote_url == @remote_url
+      assert image.create_type == :built
+      assert image.status == :initialized
+      assert image.user_id == scope.user.id
+      assert image.worker_id == scope.worker.id
+    end
+
+    test "build_image/2 with invalid data returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      assert {:error, %Ecto.Changeset{}} = Workers.build_image(scope, @invalid_attrs)
+    end
+
+    test "build_image/2 without a remote_url returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Workers.build_image(scope, %{name: "some name", tag: "some tag"})
+
+      assert %{remote_url: ["can't be blank"]} = errors_on(changeset)
+    end
+
+    test "build_image/2 with a non http(s) remote_url returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      attrs = %{name: "some name", tag: "some tag", remote_url: "ftp://example.com"}
+
+      assert {:error, %Ecto.Changeset{} = changeset} = Workers.build_image(scope, attrs)
+      assert %{remote_url: ["must be valid http(s) URL"]} = errors_on(changeset)
+    end
+
+    test "build_image/2 with the same name and tag twice returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      attrs = %{name: "some name", tag: "some tag", remote_url: @remote_url}
+
+      assert {:ok, %Image{}} = Workers.build_image(scope, attrs)
+      assert {:error, %Ecto.Changeset{} = changeset} = Workers.build_image(scope, attrs)
+
+      assert %{name: ["this version of the image already exists on this worker"]} =
+               errors_on(changeset)
+    end
+
+    test "build_image/2 allows the same name and tag on a different worker" do
+      user_scope = user_scope_fixture()
+      scope = worker_scope_fixture(user_scope)
+      other_scope = worker_scope_fixture(user_scope)
+      attrs = %{name: "some name", tag: "some tag", remote_url: @remote_url}
+
+      assert {:ok, %Image{}} = Workers.build_image(scope, attrs)
+      assert {:ok, %Image{}} = Workers.build_image(other_scope, attrs)
+    end
+
+    test "refresh_image/1 resets a failed image back to initialized" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+      Repo.update!(change(image, status: :failed))
+
+      image = Workers.get_image!(scope, image.id)
+      assert image.status == :failed
+
+      assert {:ok, %Image{} = refreshed} = Workers.refresh_image(image)
+      assert refreshed.status == :initialized
+      assert Workers.get_image!(scope, image.id).status == :initialized
+    end
+
+    test "refresh_image/1 resets a created image back to initialized" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = built_image_fixture(scope)
+      Repo.update!(change(image, status: :created))
+
+      image = Workers.get_image!(scope, image.id)
+
+      assert {:ok, %Image{} = refreshed} = Workers.refresh_image(image)
+      assert refreshed.status == :initialized
+      assert refreshed.create_type == :built
+    end
+
+    test "refresh_image/1 leaves an already initialized image initialized" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = Workers.get_image!(scope, image_fixture(scope).id)
+      assert image.status == :initialized
+
+      assert {:ok, %Image{status: :initialized}} = Workers.refresh_image(image)
+    end
+
+    test "refresh_image/1 sends a pull_image request for a pulled image" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = Workers.get_image!(scope, image_fixture(scope).id)
+
+      HivexWeb.Endpoint.subscribe("hive:#{scope.worker.id}")
+
+      assert {:ok, %Image{}} = Workers.refresh_image(image)
+
+      assert_receive %Phoenix.Socket.Broadcast{event: "pull_image", payload: payload}
+      assert payload == %{"name" => image.name, "tag" => image.tag}
+    end
+
+    test "refresh_image/1 sends a build_image request for a built image" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = Workers.get_image!(scope, built_image_fixture(scope).id)
+
+      HivexWeb.Endpoint.subscribe("hive:#{scope.worker.id}")
+
+      assert {:ok, %Image{}} = Workers.refresh_image(image)
+
+      assert_receive %Phoenix.Socket.Broadcast{event: "build_image", payload: payload}
+
+      assert payload == %{
+               "name" => image.name,
+               "tag" => image.tag,
+               "remote_url" => image.remote_url
+             }
+    end
+
+    test "refresh_image/1 requires the worker association to be loaded" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      # image_fixture returns the insert result, where worker is still NotLoaded.
+      # refresh_image/1 reads image.worker, so callers must go through get_image!/2.
+      image = image_fixture(scope)
+
+      assert_raise FunctionClauseError, fn -> Workers.refresh_image(image) end
+    end
+
+    test "delete_image/1 deletes the image" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+      assert {:ok, %Image{}} = Workers.delete_image(image)
+      assert_raise Ecto.NoResultsError, fn -> Workers.get_image!(scope, image.id) end
+    end
+  end
 end

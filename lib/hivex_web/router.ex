@@ -48,6 +48,8 @@ defmodule HivexWeb.Router do
       post "/images/pull", ImageController, :pull
       post "/images/build", ImageController, :build
     end
+
+    patch "/images/:image_id", ImageController, :refresh
   end
 
   scope "/api/v1", HivexWeb do
