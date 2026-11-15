@@ -17,6 +17,7 @@ defmodule Hivex.Workers.Worker do
     |> cast(attrs, [:name])
     |> validate_required([:name])
     |> put_change(:user_id, user_scope.user.id)
+    |> put_change(:owner_id, user_scope.user.id)
     |> put_change(:access_key_hash, access_key_hash)
   end
 
@@ -26,5 +27,6 @@ defmodule Hivex.Workers.Worker do
     |> cast(attrs, [:name])
     |> validate_required([:name])
     |> put_change(:user_id, user_scope.user.id)
+    |> put_change(:owner_id, user_scope.user.id)
   end
 end
