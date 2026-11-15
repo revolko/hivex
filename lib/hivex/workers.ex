@@ -10,6 +10,7 @@ defmodule Hivex.Workers do
 
   alias Hivex.Workers.Worker
   alias Hivex.Accounts.Scope
+  alias Hivex.Accounts.User
 
   defp send_worker_disconnect(worker_id) do
     Logger.debug(
@@ -44,6 +45,10 @@ defmodule Hivex.Workers do
       [%Worker{}, ...]
 
   """
+  def list_workers(%Scope{user: %User{super: true}}) do
+    Repo.all(Worker)
+  end
+
   def list_workers(%Scope{} = scope) do
     Repo.all_by(Worker, user_id: scope.user.id)
   end
@@ -62,6 +67,10 @@ defmodule Hivex.Workers do
       ** (Ecto.NoResultsError)
 
   """
+  def get_worker!(%Scope{user: %User{super: true}}, id) do
+    Repo.get!(Worker, id)
+  end
+
   def get_worker!(%Scope{} = scope, id) do
     Repo.get_by!(Worker, id: id, user_id: scope.user.id)
   end
@@ -102,8 +111,7 @@ defmodule Hivex.Workers do
 
   """
   def update_worker(%Scope{} = scope, %Worker{} = worker, attrs) do
-    true = worker.user_id == scope.user.id
-
+    # TODO: update changes ownership, fix
     with {:ok, worker = %Worker{}} <-
            worker
            |> Worker.changeset(attrs, scope)
@@ -117,16 +125,14 @@ defmodule Hivex.Workers do
 
   ## Examples
 
-      iex> delete_worker(scope, worker)
+      iex> delete_worker(worker)
       {:ok, %Worker{}}
 
-      iex> delete_worker(scope, worker)
+      iex> delete_worker(worker)
       {:error, %Ecto.Changeset{}}
 
   """
-  def delete_worker(%Scope{} = scope, %Worker{} = worker) do
-    true = worker.user_id == scope.user.id
-
+  def delete_worker(%Worker{} = worker) do
     with {:ok, worker = %Worker{}} <-
            Repo.delete(worker) do
       send_worker_disconnect(worker.id)
@@ -144,8 +150,6 @@ defmodule Hivex.Workers do
 
   """
   def change_worker(%Scope{} = scope, %Worker{} = worker, attrs \\ %{}) do
-    true = worker.user_id == scope.user.id
-
     Worker.changeset(worker, attrs, scope)
   end
 

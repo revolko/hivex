@@ -75,18 +75,11 @@ defmodule Hivex.WorkersTest do
     #   assert worker == Workers.get_worker!(scope, worker.id)
     # end
 
-    test "delete_worker/2 deletes the worker" do
+    test "delete_worker/1 deletes the worker" do
       scope = user_scope_fixture()
       worker = worker_fixture(scope, @access_key)
-      assert {:ok, %Worker{}} = Workers.delete_worker(scope, worker)
+      assert {:ok, %Worker{}} = Workers.delete_worker(worker)
       assert_raise Ecto.NoResultsError, fn -> Workers.get_worker!(scope, worker.id) end
-    end
-
-    test "delete_worker/2 with invalid scope raises" do
-      scope = user_scope_fixture()
-      other_scope = user_scope_fixture()
-      worker = worker_fixture(scope, @access_key)
-      assert_raise MatchError, fn -> Workers.delete_worker(other_scope, worker) end
     end
 
     test "change_worker/2 returns a worker changeset" do
