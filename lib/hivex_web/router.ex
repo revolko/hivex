@@ -28,6 +28,10 @@ defmodule HivexWeb.Router do
     plug :assign_current_scope
   end
 
+  pipeline :add_worker_scope do
+    plug :assign_worker_scope
+  end
+
   scope "/", HivexWeb do
     pipe_through :browser
 
@@ -43,6 +47,7 @@ defmodule HivexWeb.Router do
     delete "/users/log-out", UserSessionController, :delete
 
     resources "/workers", WorkerController, except: [:new, :edit, :update] do
+      pipe_through [:add_worker_scope]
       resources "/containers", ContainerController, only: [:index, :show, :create, :delete]
       resources "/images", ImageController, only: [:index]
       post "/images/pull", ImageController, :pull
@@ -97,5 +102,15 @@ defmodule HivexWeb.Router do
   defp assign_current_scope(conn, _opts) do
     scope = Guardian.Plug.current_resource(conn) |> Hivex.Accounts.Scope.for_user()
     assign(conn, :current_scope, scope)
+  end
+
+  defp assign_worker_scope(conn, _opts) do
+    %{"worker_id" => worker_id} = conn.params
+
+    assign(
+      conn,
+      :current_scope,
+      Hivex.Workers.scope_worker!(conn.assigns.current_scope, worker_id)
+    )
   end
 end
