@@ -4,7 +4,6 @@ defmodule HivexWeb.ImageController do
   alias Hivex.Workers
 
   action_fallback HivexWeb.FallbackController
-  plug :assign_worker_scope when action in [:index, :pull, :build]
 
   def index(conn, _params) do
     images = Workers.list_worker_images(conn.assigns.current_scope)
@@ -39,16 +38,6 @@ defmodule HivexWeb.ImageController do
       |> put_status(:accepted)
       |> render(:show, image: image)
     end
-  end
-
-  defp assign_worker_scope(conn, _opts) do
-    %{"worker_id" => worker_id} = conn.params
-
-    assign(
-      conn,
-      :current_scope,
-      Hivex.Workers.scope_worker!(conn.assigns.current_scope, worker_id)
-    )
   end
 
   defp maybe_set_default_tag(image_params) do
