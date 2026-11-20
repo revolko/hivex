@@ -1,59 +1,36 @@
 defmodule HivexWeb.ContainerController do
   use HivexWeb, :controller
-  require Logger
 
-  alias DockerEx.Containers
-  alias Hivex.Nginx
+  alias Hivex.Workers
   alias Hivex.Containers, as: DbContainers
   alias Hivex.Containers.Container, as: DbContainer
-  alias Hivex.Helpers
 
   action_fallback HivexWeb.FallbackController
 
   def index(conn, _params) do
-    containers = DbContainers.list_containers()
+    containers = Workers.list_worker_containers(conn.assigns.current_scope)
     render(conn, :index, containers: containers)
   end
 
-  def create(conn, %{"container" => container_params}) do
-    user = Guardian.Plug.current_resource(conn)
-    # TODO: better error handling
-    container_params = Map.put(container_params, "user_id", user.id)
-
-    with {:ok, container} <- DbContainers.create_container(container_params, user) do
-      render(conn, :show, container: container)
-    else
-      {:error, %Ecto.Changeset{} = changeset} ->
-        conn
-        |> put_status(:bad_request)
-        |> json(%{"errors" => Helpers.format_changeset_errors(changeset)})
-
-      {:error, reason} ->
-        conn |> put_status(:internal_server_error) |> json(%{"errors" => [reason]})
+  def create(conn, %{"container" => %{} = container_params}) do
+    with {:ok, container} <-
+           Workers.create_container(conn.assigns.current_scope, container_params) do
+      conn
+      |> put_status(:created)
+      |> render(:show, container: container)
     end
   end
 
   def show(conn, %{"id" => id}) do
-    user = Guardian.Plug.current_resource(conn)
-    container = DbContainers.get_container!(id, user)
+    container = DbContainers.get_container!(conn.assigns.current_scope, id)
     render(conn, :show, container: container)
   end
 
-  def delete(conn, %{"id" => id} = params) do
-    user = Guardian.Plug.current_resource(conn)
-    force = Map.get(params, "force", "false")
+  def delete(conn, %{"id" => id}) do
+    container = DbContainers.get_container!(conn.assigns.current_scope, id)
 
-    with %DbContainer{} = container <- DbContainers.get_container(id, user),
-         {:ok, _} <- Containers.delete_container(container.name, force: force),
-         {:ok, _} <- DbContainers.delete_container(container),
-         :ok <- Nginx.update_nginx_config() do
+    with {:ok, %DbContainer{}} <- DbContainers.delete_container(container) do
       send_resp(conn, :no_content, "")
-    else
-      nil ->
-        send_resp(conn, :not_found, "Container not found")
-
-      {:error, error} ->
-        send_resp(conn, :internal_server_error, error)
     end
   end
 end

@@ -48,13 +48,14 @@ defmodule HivexWeb.Router do
 
     resources "/workers", WorkerController, except: [:new, :edit, :update] do
       pipe_through [:add_worker_scope]
-      resources "/containers", ContainerController, only: [:index, :show, :create, :delete]
+      resources "/containers", ContainerController, only: [:index, :create]
       resources "/images", ImageController, only: [:index]
       post "/images/pull", ImageController, :pull
       post "/images/build", ImageController, :build
     end
 
     patch "/images/:image_id", ImageController, :refresh
+    resources "/containers", ContainerController, only: [:show, :delete]
   end
 
   scope "/api/v1", HivexWeb do
