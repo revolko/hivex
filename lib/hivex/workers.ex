@@ -324,4 +324,19 @@ defmodule Hivex.Workers do
       "tag" => image.tag
     })
   end
+
+  # CONTAINERS
+
+  alias Hivex.Containers
+  alias Hivex.Containers.Container
+
+  def create_container(%Scope{worker: %Worker{}, user: %User{}} = scope, attrs) do
+    with {:ok, container} <- Containers.create_container(scope, attrs) do
+      {:ok, container}
+    end
+  end
+
+  def list_worker_containers(%Scope{worker: %Worker{}} = scope) do
+    Repo.all_by(Container, worker_id: scope.worker.id)
+  end
 end

@@ -1,0 +1,213 @@
+defmodule Hivex.ContainersTest do
+  use Hivex.DataCase
+
+  alias Hivex.Containers
+
+  describe "containers" do
+    alias Hivex.Accounts.Scope
+    alias Hivex.Containers.Container
+
+    import Hivex.AccountsFixtures, only: [user_scope_fixture: 0, user_scope_fixture: 1]
+    import Hivex.WorkersFixtures
+
+    @valid_attrs %{
+      name: "some name",
+      image_name: "some image",
+      host_port: "8080/tcp",
+      container_port: "8080/tcp",
+      proxy_port: "7080"
+    }
+    @invalid_attrs %{name: nil, image_name: nil}
+
+    test "create_container/2 with valid data creates a container" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      assert {:ok, %Container{} = container} = Containers.create_container(scope, @valid_attrs)
+      assert container.name == "some name"
+      assert container.image_name == "some image"
+      assert container.host_port == "8080/tcp"
+      assert container.container_port == "8080/tcp"
+      assert container.proxy_port == "7080"
+      assert container.status == :initialized
+      assert container.user_id == scope.user.id
+      assert container.worker_id == scope.worker.id
+    end
+
+    test "create_container/2 with invalid data returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      assert {:error, %Ecto.Changeset{}} = Containers.create_container(scope, @invalid_attrs)
+    end
+
+    test "create_container/2 ignores a user_id given in the attrs" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      other_scope = user_scope_fixture()
+
+      attrs = Map.put(@valid_attrs, :user_id, other_scope.user.id)
+
+      assert {:ok, %Container{} = container} = Containers.create_container(scope, attrs)
+      assert container.user_id == scope.user.id
+    end
+
+    test "create_container/2 with a name taken on the same worker returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      assert {:ok, %Container{}} = Containers.create_container(scope, @valid_attrs)
+
+      attrs = %{@valid_attrs | host_port: "8081/tcp", proxy_port: "7081"}
+
+      assert {:error, changeset} = Containers.create_container(scope, attrs)
+
+      assert %{name: ["container with given name already exists on the worker"]} =
+               errors_on(changeset)
+    end
+
+    test "create_container/2 with a host_port taken on the same worker returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      assert {:ok, %Container{}} = Containers.create_container(scope, @valid_attrs)
+
+      attrs = %{@valid_attrs | name: "some other name", proxy_port: "7081"}
+
+      assert {:error, changeset} = Containers.create_container(scope, attrs)
+      assert %{host_port: ["host_port already taken on the worker"]} = errors_on(changeset)
+    end
+
+    test "create_container/2 allows the same name and host_port on a different worker" do
+      user_scope = user_scope_fixture()
+      scope = worker_scope_fixture(user_scope)
+      other_scope = worker_scope_fixture(user_scope)
+
+      assert {:ok, %Container{}} = Containers.create_container(scope, @valid_attrs)
+
+      assert {:ok, %Container{}} =
+               Containers.create_container(other_scope, %{@valid_attrs | proxy_port: "7081"})
+    end
+
+    test "create_container/2 with a proxy_port taken on another worker returns error changeset" do
+      user_scope = user_scope_fixture()
+      scope = worker_scope_fixture(user_scope)
+      other_scope = worker_scope_fixture(user_scope)
+
+      assert {:ok, %Container{}} = Containers.create_container(scope, @valid_attrs)
+
+      assert {:error, changeset} = Containers.create_container(other_scope, @valid_attrs)
+      assert %{proxy_port: ["has already been taken"]} = errors_on(changeset)
+    end
+
+    test "get_container!/2 returns the container with given id" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      other_scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      fetched = Containers.get_container!(scope, container.id)
+      assert fetched.id == container.id
+      # the worker preload is part of the contract for both clauses
+      assert fetched.worker.id == scope.worker.id
+
+      assert_raise Ecto.NoResultsError, fn ->
+        Containers.get_container!(other_scope, container.id)
+      end
+    end
+
+    test "get_container!/2 lets the worker owner read a container of another user" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      foreign_scope = Scope.put_worker(user_scope_fixture(), scope.worker)
+      container = container_fixture(foreign_scope)
+
+      assert Containers.get_container!(scope, container.id).id == container.id
+      assert Containers.get_container!(foreign_scope, container.id).id == container.id
+    end
+
+    test "get_container!/2 returns any container with its worker for a super user" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      super_scope =
+        user_scope_fixture().user
+        |> change(super: true)
+        |> Repo.update!()
+        |> user_scope_fixture()
+
+      fetched = Containers.get_container!(super_scope, container.id)
+      assert fetched.id == container.id
+      assert fetched.worker.id == scope.worker.id
+    end
+
+    test "update_container/2 updates the name" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      assert {:ok, %Container{} = updated} =
+               Containers.update_container(container, %{name: "some updated name"})
+
+      assert updated.name == "some updated name"
+      assert Containers.get_container!(scope, container.id).name == "some updated name"
+    end
+
+    test "update_container/2 does not reassign the owner or the worker" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      foreign_scope = Scope.put_worker(user_scope_fixture(), scope.worker)
+      container = container_fixture(foreign_scope)
+
+      assert {:ok, updated} = Containers.update_container(container, %{name: "renamed"})
+      assert updated.user_id == foreign_scope.user.id
+      assert updated.worker_id == scope.worker.id
+    end
+
+    test "update_container/2 only accepts the name" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      attrs = %{
+        name: "renamed",
+        image_name: "some other image",
+        host_port: "9999/tcp",
+        container_port: "9999/tcp",
+        proxy_port: "9999",
+        status: :running
+      }
+
+      assert {:ok, updated} = Containers.update_container(container, attrs)
+      assert updated.name == "renamed"
+      assert updated.image_name == container.image_name
+      assert updated.host_port == container.host_port
+      assert updated.container_port == container.container_port
+      assert updated.proxy_port == container.proxy_port
+      assert updated.status == :initialized
+    end
+
+    test "update_container/2 with a blank name returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      assert {:error, changeset} = Containers.update_container(container, %{name: nil})
+      assert %{name: ["can't be blank"]} = errors_on(changeset)
+      assert Containers.get_container!(scope, container.id).name == container.name
+    end
+
+    test "update_container/2 with a name taken on the same worker returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      taken = container_fixture(scope)
+      container = container_fixture(scope)
+
+      assert {:error, changeset} = Containers.update_container(container, %{name: taken.name})
+
+      assert %{name: ["container with given name already exists on the worker"]} =
+               errors_on(changeset)
+    end
+
+    test "delete_container/1 deletes the container" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      assert {:ok, %Container{}} = Containers.delete_container(container)
+
+      assert_raise Ecto.NoResultsError, fn ->
+        Containers.get_container!(scope, container.id)
+      end
+    end
+
+    test "change_container/1 returns a container changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      assert %Ecto.Changeset{} = Containers.change_container(container_fixture(scope))
+    end
+  end
+end

@@ -5,11 +5,7 @@ defmodule Hivex.Nginx do
   TODO: move most of the parameters to config
   """
   alias DockerEx.Exec
-  alias DockerEx.Containers
-  alias Hivex.Containers, as: DbContainers
-  alias Hivex.Containers.Container, as: DbContainer
   @module_config Application.compile_env(:hivex, __MODULE__)
-  @skip_containers ["/hivex-proxy-1", "/hivex-postgres-1"]
 
   def add_server(server_name, nginx_port, container_port, location \\ "/") do
     config_file = @module_config[:config_file]
@@ -40,19 +36,20 @@ defmodule Hivex.Nginx do
   end
 
   def update_nginx_config() do
-    config_file = @module_config[:config_file]
+    _config_file = @module_config[:config_file]
 
-    nginx_conf =
-      DbContainers.list_containers()
-      |> Enum.map(fn %DbContainer{} = container ->
-        create_server_record("_", container.proxy_port, container.host_port)
-      end)
-      |> Enum.join()
-
-    with {:ok, file} <- File.open(config_file, [:write]),
-         :ok <- IO.binwrite(file, nginx_conf) do
-      reload_server({:docker, "hivex-proxy-1"})
-    end
+    # TODO: change to genserver and create handle_call for adding new container URl
+    # nginx_conf =
+    #   DbContainers.list_containers()
+    #   |> Enum.map(fn %DbContainer{} = container ->
+    #     create_server_record("_", container.proxy_port, container.host_port)
+    #   end)
+    #   |> Enum.join()
+    #
+    # with {:ok, file} <- File.open(config_file, [:write]),
+    #      :ok <- IO.binwrite(file, nginx_conf) do
+    #   reload_server({:docker, "hivex-proxy-1"})
+    # end
   end
 
   defp wait_for_docker_command(%{"Running" => false, "ExitCode" => code}) do

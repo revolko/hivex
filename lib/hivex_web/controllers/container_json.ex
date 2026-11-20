@@ -23,18 +23,9 @@ defmodule HivexWeb.ContainerJSON do
       host_port: container.host_port,
       container_port: container.container_port,
       proxy_port: container.proxy_port,
-      user_id: container.user_id
+      status: container.status,
+      user_id: container.user_id,
+      worker_id: container.worker_id
     }
-  end
-
-  defp data(container, simple \\ false) do
-    if simple do
-      %{
-        "Id" => container["Id"],
-        "Names" => container["Names"]
-      }
-    else
-      container
-    end
   end
 end
