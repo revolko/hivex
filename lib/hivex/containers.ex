@@ -8,7 +8,9 @@ defmodule Hivex.Containers do
 
   alias Hivex.Containers.Container
   alias Hivex.Accounts.User
+  alias Hivex.Workers.Worker
   alias Hivex.Accounts.Scope
+  alias Hivex.Dispatch
 
   @doc """
   Gets a single container
@@ -36,6 +38,19 @@ defmodule Hivex.Containers do
   end
 
   @doc """
+  Lists containers belonging to a worker.
+
+  ## Examples
+
+      iex> list_worker_containers(scope)
+      [%Container{}]
+
+  """
+  def list_worker_containers(%Scope{worker: %Worker{}} = scope) do
+    Repo.all_by(Container, worker_id: scope.worker.id)
+  end
+
+  @doc """
   Creates a container.
 
   ## Examples
@@ -52,10 +67,14 @@ defmodule Hivex.Containers do
       iex> create_container(scope, %{name: "name"})
       {:error, %Ecto.Changeset{}}
   """
-  def create_container(%Scope{} = scope, attrs) do
-    %Container{}
-    |> Container.changeset(attrs, scope)
-    |> Repo.insert()
+  def create_container(%Scope{worker: %Worker{}} = scope, attrs) do
+    with {:ok, container} <-
+           %Container{}
+           |> Container.changeset(attrs, scope)
+           |> Repo.insert(),
+         :ok <- Dispatch.send_create_container_request(scope.worker, container) do
+      {:ok, container}
+    end
   end
 
   @doc """
@@ -85,8 +104,12 @@ defmodule Hivex.Containers do
       {:error, %Ecto.Changeset{}}
   """
   def delete_container(%Container{} = container) do
-    # TODO: handle sending delete to the worker
-    Repo.delete(container)
+    worker = container.worker
+
+    with {:ok, container} <- Repo.delete(container),
+         :ok <- Dispatch.send_delete_container_request(worker, container) do
+      {:ok, container}
+    end
   end
 
   @doc """

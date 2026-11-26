@@ -9,6 +9,7 @@ defmodule Hivex.ContainersTest do
 
     import Hivex.AccountsFixtures, only: [user_scope_fixture: 0, user_scope_fixture: 1]
     import Hivex.WorkersFixtures
+    import Hivex.ContainersFixtures
 
     @valid_attrs %{
       name: "some name",
@@ -18,6 +19,32 @@ defmodule Hivex.ContainersTest do
       proxy_port: "7080"
     }
     @invalid_attrs %{name: nil, image_name: nil}
+
+    test "list_worker_containers/1 returns all containers of the scoped worker" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      other_scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+      other_container = container_fixture(other_scope)
+      assert Containers.list_worker_containers(scope) == [container]
+      assert Containers.list_worker_containers(other_scope) == [other_container]
+    end
+
+    test "list_worker_containers/1 includes containers created by other users" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      foreign_scope = Scope.put_worker(user_scope_fixture(), scope.worker)
+
+      container = container_fixture(scope)
+      foreign_container = container_fixture(foreign_scope)
+
+      ids = Containers.list_worker_containers(scope) |> Enum.map(& &1.id) |> Enum.sort()
+      assert ids == Enum.sort([container.id, foreign_container.id])
+    end
+
+    test "list_worker_containers/1 requires a worker in the scope" do
+      scope = user_scope_fixture()
+
+      assert_raise FunctionClauseError, fn -> Containers.list_worker_containers(scope) end
+    end
 
     test "create_container/2 with valid data creates a container" do
       scope = user_scope_fixture() |> worker_scope_fixture()
@@ -90,6 +117,12 @@ defmodule Hivex.ContainersTest do
 
       assert {:error, changeset} = Containers.create_container(other_scope, @valid_attrs)
       assert %{proxy_port: ["has already been taken"]} = errors_on(changeset)
+    end
+
+    test "create_container/2 requires a worker in the scope" do
+      scope = user_scope_fixture()
+
+      assert_raise FunctionClauseError, fn -> Containers.create_container(scope, @valid_attrs) end
     end
 
     test "get_container!/2 returns the container with given id" do
