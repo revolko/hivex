@@ -3,34 +3,13 @@ defmodule Hivex.Workers do
   The Workers context.
   """
 
-  require Logger
-
   import Ecto.Query, warn: false
   alias Hivex.Repo
 
   alias Hivex.Workers.Worker
   alias Hivex.Accounts.Scope
   alias Hivex.Accounts.User
-
-  defp send_worker_disconnect(worker_id) do
-    Logger.debug(
-      message: "WORKER DICSONNECT",
-      worker_id: worker_id
-    )
-
-    HivexWeb.Endpoint.broadcast("workers:#{worker_id}", "disconnect", %{})
-  end
-
-  defp send_worker_message(worker_id, event, message) do
-    Logger.debug(
-      message: "WORKER MESSAGE",
-      worker_id: worker_id,
-      event: event,
-      message: message
-    )
-
-    HivexWeb.Endpoint.broadcast("hive:#{worker_id}", event, message)
-  end
+  alias Hivex.Dispatch
 
   def scope_worker!(%Scope{} = scope, worker_id) do
     Scope.put_worker(scope, get_worker!(scope, worker_id))
@@ -135,7 +114,7 @@ defmodule Hivex.Workers do
   def delete_worker(%Worker{} = worker) do
     with {:ok, worker = %Worker{}} <-
            Repo.delete(worker) do
-      send_worker_disconnect(worker.id)
+      Dispatch.send_worker_disconnect(worker.id)
       {:ok, worker}
     end
   end
@@ -275,7 +254,7 @@ defmodule Hivex.Workers do
     image_changeset = Ecto.Changeset.change(image, status: :initialized)
 
     with {:ok, image} <- Repo.update(image_changeset),
-         :ok <- send_create_image_request(image.worker, image) do
+         :ok <- Dispatch.send_create_image_request(image.worker, image) do
       {:ok, image}
     end
   end
@@ -305,38 +284,8 @@ defmodule Hivex.Workers do
            %Image{}
            |> changeset_fn.(attrs, scope)
            |> Repo.insert(),
-         :ok <- send_create_image_request(scope.worker, image) do
+         :ok <- Dispatch.send_create_image_request(scope.worker, image) do
       {:ok, image}
     end
-  end
-
-  defp send_create_image_request(%Worker{} = worker, %Image{create_type: :built} = image) do
-    send_worker_message(worker.id, "build_image", %{
-      "name" => image.name,
-      "remote_url" => image.remote_url,
-      "tag" => image.tag
-    })
-  end
-
-  defp send_create_image_request(%Worker{} = worker, %Image{create_type: :pulled} = image) do
-    send_worker_message(worker.id, "pull_image", %{
-      "name" => image.name,
-      "tag" => image.tag
-    })
-  end
-
-  # CONTAINERS
-
-  alias Hivex.Containers
-  alias Hivex.Containers.Container
-
-  def create_container(%Scope{worker: %Worker{}, user: %User{}} = scope, attrs) do
-    with {:ok, container} <- Containers.create_container(scope, attrs) do
-      {:ok, container}
-    end
-  end
-
-  def list_worker_containers(%Scope{worker: %Worker{}} = scope) do
-    Repo.all_by(Container, worker_id: scope.worker.id)
   end
 end

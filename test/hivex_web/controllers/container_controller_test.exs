@@ -3,6 +3,7 @@ defmodule HivexWeb.ContainerControllerTest do
 
   import Hivex.AccountsFixtures, only: [user_scope_fixture: 0]
   import Hivex.WorkersFixtures
+  import Hivex.ContainersFixtures
 
   alias Hivex.Accounts.Scope
 
