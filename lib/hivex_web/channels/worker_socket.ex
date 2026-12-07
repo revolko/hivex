@@ -2,6 +2,7 @@ defmodule HivexWeb.WorkerSocket do
   use Phoenix.Socket
 
   alias Hivex.Workers
+  alias Hivex.Accounts.Scope
 
   require Logger
 
@@ -29,10 +30,9 @@ defmodule HivexWeb.WorkerSocket do
   # performing token verification on connect.
   @impl true
   def connect(%{"worker_id" => worker_id}, socket, %{auth_token: access_key}) do
-    if Workers.is_valid_access_key?(worker_id, access_key) do
-      {:ok, assign(socket, :worker_id, worker_id)}
-    else
-      {:error, :unauthorized}
+    case Workers.get_worker_with_access_key(worker_id, access_key) do
+      {:ok, worker} -> {:ok, assign(socket, :current_scope, Scope.for_worker(worker))}
+      {:error, _} -> {:error, :unauthorized}
     end
   end
 
@@ -53,5 +53,5 @@ defmodule HivexWeb.WorkerSocket do
   #
   # Returning `nil` makes this socket anonymous.
   @impl true
-  def id(socket), do: "workers:#{socket.assigns.worker_id}"
+  def id(socket), do: "workers:#{socket.assigns.current_scope.worker.id}"
 end
