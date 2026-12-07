@@ -32,6 +32,15 @@ defmodule Hivex.Accounts.Scope do
   def for_user(nil), do: nil
 
   @doc """
+  Creates a scope for the given worker.
+
+  Useful for assigning scope to the channel connection.
+  """
+  def for_worker(%Hivex.Workers.Worker{} = worker) do
+    %__MODULE__{worker: worker}
+  end
+
+  @doc """
   Adds worker to the existing scope.
   """
   def put_worker(%__MODULE__{} = scope, %Hivex.Workers.Worker{} = worker) do

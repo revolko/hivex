@@ -11,6 +11,6 @@ defmodule HivexWeb.HiveChannel do
   end
 
   defp authorized?(worker_id, socket) do
-    worker_id == socket.assigns.worker_id
+    worker_id == to_string(socket.assigns.current_scope.worker.id)
   end
 end

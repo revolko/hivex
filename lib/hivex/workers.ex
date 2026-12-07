@@ -133,21 +133,22 @@ defmodule Hivex.Workers do
   end
 
   @doc """
-  Validates the workers access key
+  Validates the workers access key and returns the worker
 
   ## Examples
 
-      iex> is_valid_access_key?(1, "correct")
-      true
-      iex> is_valid_access_key?(1, "invalid")
-      false
+      iex> get_worker_with_access_key(1, "correct")
+      {:ok, worker}
+      iex> get_worker_with_access_key(1, "invalid")
+      {:error, :not_found}
+
   """
-  def is_valid_access_key?(worker_id, access_key) do
-    access_key_hash = :crypto.hash(:sha256, access_key)
+  def get_worker_with_access_key(worker_id, access_key) do
+    access_key_hash = hash_access_key(access_key)
 
     case Repo.get_by(Worker, id: worker_id, access_key_hash: access_key_hash) do
-      nil -> false
-      _ -> true
+      nil -> {:error, :not_found}
+      worker -> {:ok, worker}
     end
   end
 
