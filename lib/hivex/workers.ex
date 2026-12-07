@@ -194,13 +194,29 @@ defmodule Hivex.Workers do
     Repo.get!(Image, id) |> Repo.preload([:worker])
   end
 
-  def get_image!(%Scope{} = scope, id) do
+  def get_image!(%Scope{user: %User{}} = scope, id) do
     Repo.one!(
       from i in Image,
         join: w in assoc(i, :worker),
         where: i.id == ^id and (i.user_id == ^scope.user.id or w.owner_id == ^scope.user.id),
         preload: [worker: w]
     )
+  end
+
+  @doc """
+  Gets a single image.
+
+  ## Examples
+
+      iex> get_image(scope, 123)
+      %Image{}
+
+      iex> get_image(scope, 456)
+      nil
+
+  """
+  def get_image(%Scope{user: nil, worker: %Worker{}} = scope, id) do
+    Repo.get_by(Image, id: id, worker_id: scope.worker.id)
   end
 
   @doc """
@@ -279,6 +295,21 @@ defmodule Hivex.Workers do
       {:ok, image}
     end
   end
+
+  @doc """
+  Updates image status.
+
+  ## Examples
+
+      iex> update_image_status(image, status)
+      {:ok, %Image{}}
+
+  """
+  def update_image_status(%Image{} = image, "ok"),
+    do: image |> Ecto.Changeset.change(status: :created) |> Repo.update()
+
+  def update_image_status(%Image{} = image, _status),
+    do: image |> Ecto.Changeset.change(status: :failed) |> Repo.update()
 
   defp create_image(%Scope{worker: %Worker{}} = scope, attrs, changeset_fn) do
     with {:ok, image = %Image{}} <-

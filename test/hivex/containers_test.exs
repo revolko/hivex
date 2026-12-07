@@ -164,6 +164,102 @@ defmodule Hivex.ContainersTest do
       assert fetched.worker.id == scope.worker.id
     end
 
+    test "get_container/2 returns the container of the scoped worker" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      assert Containers.get_container(channel_scope_fixture(scope.worker), container.id).id ==
+               container.id
+    end
+
+    test "get_container/2 returns a container another user created on the worker" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      foreign_scope = Scope.put_worker(user_scope_fixture(), scope.worker)
+      container = container_fixture(foreign_scope)
+
+      assert Containers.get_container(channel_scope_fixture(scope.worker), container.id).id ==
+               container.id
+    end
+
+    test "get_container/2 returns nil for a container of another worker" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      other_scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(other_scope)
+
+      assert Containers.get_container(channel_scope_fixture(scope.worker), container.id) == nil
+    end
+
+    test "get_container/2 returns nil for an unknown id" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      assert Containers.get_container(channel_scope_fixture(scope.worker), -1) == nil
+    end
+
+    test "get_container/2 rejects a scope carrying a user" do
+      # a user scope has to go through get_container!/2, otherwise the ownership
+      # check would be skipped in favour of the worker check
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      assert_raise FunctionClauseError, fn -> Containers.get_container(scope, container.id) end
+    end
+
+    test "update_container_status/2 with \"ok\" marks the container running" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+      assert container.status == :initialized
+
+      assert {:ok, %Container{status: :running}} =
+               Containers.update_container_status(container, "ok")
+
+      assert Containers.get_container!(scope, container.id).status == :running
+    end
+
+    test "update_container_status/2 with \"error\" marks the container failed" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      assert {:ok, %Container{status: :failed}} =
+               Containers.update_container_status(container, "error")
+
+      assert Containers.get_container!(scope, container.id).status == :failed
+    end
+
+    test "update_container_status/2 treats any other status as a failure" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      # "ok" is the only success word the worker can send
+      for status <- ["", "ok ", "OK", "created", nil, 1, %{}, ["ok"]] do
+        assert {:ok, %Container{status: :failed}} =
+                 Containers.update_container_status(container, status)
+      end
+    end
+
+    test "update_container_status/2 only touches the status" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      assert {:ok, updated} = Containers.update_container_status(container, "ok")
+      assert updated.name == container.name
+      assert updated.image_name == container.image_name
+      assert updated.host_port == container.host_port
+      assert updated.container_port == container.container_port
+      assert updated.proxy_port == container.proxy_port
+      assert updated.user_id == container.user_id
+      assert updated.worker_id == container.worker_id
+    end
+
+    test "update_container_status/2 can move a failed container back to running" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      container = container_fixture(scope)
+
+      assert {:ok, failed} = Containers.update_container_status(container, "error")
+
+      assert {:ok, %Container{status: :running}} =
+               Containers.update_container_status(failed, "ok")
+    end
+
     test "update_container/2 updates the name" do
       scope = user_scope_fixture() |> worker_scope_fixture()
       container = container_fixture(scope)
@@ -229,7 +325,7 @@ defmodule Hivex.ContainersTest do
 
     test "delete_container/1 deletes the container" do
       scope = user_scope_fixture() |> worker_scope_fixture()
-      container = container_fixture(scope)
+      container = container_fixture(scope) |> Hivex.Repo.preload([:worker])
 
       assert {:ok, %Container{}} = Containers.delete_container(container)
 

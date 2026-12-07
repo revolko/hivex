@@ -38,6 +38,21 @@ defmodule Hivex.Containers do
   end
 
   @doc """
+  Gets a single container.
+
+  ## Examples
+
+      iex> get_container(scope, 123)
+      %Container{}
+
+      iex> get_container(scope, 456)
+      nil
+
+  """
+  def get_container(%Scope{user: nil, worker: %Worker{}} = scope, id),
+    do: Repo.get_by(Container, id: id, worker_id: scope.worker.id)
+
+  @doc """
   Lists containers belonging to a worker.
 
   ## Examples
@@ -91,6 +106,21 @@ defmodule Hivex.Containers do
   def update_container(%Container{} = container, attrs) do
     container |> Container.update_changeset(attrs) |> Repo.update()
   end
+
+  @doc """
+  Updates a container status.
+
+  ## Examples
+
+      iex> update_container_status(container, status)
+      {:ok, %Container{}}
+
+  """
+  def update_container_status(%Container{} = container, "ok"),
+    do: container |> Ecto.Changeset.change(status: :running) |> Repo.update()
+
+  def update_container_status(%Container{} = container, _status),
+    do: container |> Ecto.Changeset.change(status: :failed) |> Repo.update()
 
   @doc """
   Deletes container.
