@@ -12,7 +12,7 @@ defmodule Hivex.WorkersFixtures do
   @doc """
   Generate a worker.
   """
-  def worker_fixture(scope, access_key, attrs \\ %{}) do
+  def worker_fixture(scope, access_key \\ @access_key, attrs \\ %{}) do
     attrs =
       Enum.into(attrs, %{
         access_key_hash: "some access_key_hash",
@@ -31,6 +31,17 @@ defmodule Hivex.WorkersFixtures do
   """
   def worker_scope_fixture(scope, access_key \\ @access_key) do
     Scope.put_worker(scope, worker_fixture(scope, access_key))
+  end
+
+  @doc """
+  Generate the scope the worker socket assigns for a worker.
+
+  `get_image/2` and `get_container/2` match on `user: nil`, so the scope a
+  channel carries is not interchangeable with a `worker_scope_fixture/2` one,
+  even though both point at the same worker.
+  """
+  def channel_scope_fixture(worker) do
+    Scope.for_worker(worker)
   end
 
   @doc """

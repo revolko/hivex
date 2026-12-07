@@ -90,6 +90,7 @@ defmodule Hivex.WorkersTest do
   end
 
   describe "worker_images" do
+    alias Hivex.Accounts.Scope
     alias Hivex.Workers.Worker.Image
 
     import Hivex.AccountsFixtures, only: [user_scope_fixture: 0]
@@ -118,6 +119,86 @@ defmodule Hivex.WorkersTest do
       assert fetched.worker.id == scope.worker.id
 
       assert_raise Ecto.NoResultsError, fn -> Workers.get_image!(other_scope, image.id) end
+    end
+
+    test "get_image/2 returns the image of the scoped worker" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+
+      assert Workers.get_image(channel_scope_fixture(scope.worker), image.id).id == image.id
+    end
+
+    test "get_image/2 returns an image another user created on the worker" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      foreign_scope = Scope.put_worker(user_scope_fixture(), scope.worker)
+      image = image_fixture(foreign_scope)
+
+      assert Workers.get_image(channel_scope_fixture(scope.worker), image.id).id == image.id
+    end
+
+    test "get_image/2 returns nil for an image of another worker" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      other_scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(other_scope)
+
+      assert Workers.get_image(channel_scope_fixture(scope.worker), image.id) == nil
+    end
+
+    test "get_image/2 returns nil for an unknown id" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      assert Workers.get_image(channel_scope_fixture(scope.worker), -1) == nil
+    end
+
+    test "get_image/2 rejects a scope carrying a user" do
+      # a user scope has to go through get_image!/2, otherwise the ownership
+      # check would be skipped in favour of the worker check
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+
+      assert_raise FunctionClauseError, fn -> Workers.get_image(scope, image.id) end
+    end
+
+    test "update_image_status/2 with \"ok\" marks the image created" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+      assert image.status == :initialized
+
+      assert {:ok, %Image{status: :created}} = Workers.update_image_status(image, "ok")
+      assert Workers.get_image!(scope, image.id).status == :created
+    end
+
+    test "update_image_status/2 with \"error\" marks the image failed" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+
+      assert {:ok, %Image{status: :failed}} = Workers.update_image_status(image, "error")
+      assert Workers.get_image!(scope, image.id).status == :failed
+    end
+
+    test "update_image_status/2 treats any other status as a failure" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+
+      # "ok" is the only success word the worker can send
+      for status <- ["", "ok ", "OK", "created", nil, 1, %{}, ["ok"]] do
+        assert {:ok, %Image{status: :failed}} = Workers.update_image_status(image, status)
+      end
+    end
+
+    test "update_image_status/2 keeps the create_type" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = built_image_fixture(scope)
+
+      assert {:ok, %Image{create_type: :built}} = Workers.update_image_status(image, "ok")
+    end
+
+    test "update_image_status/2 can move a failed image back to created" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = image_fixture(scope)
+
+      assert {:ok, failed} = Workers.update_image_status(image, "error")
+      assert {:ok, %Image{status: :created}} = Workers.update_image_status(failed, "ok")
     end
 
     test "pull_image/2 with valid data creates a image" do
@@ -238,7 +319,7 @@ defmodule Hivex.WorkersTest do
       assert {:ok, %Image{}} = Workers.refresh_image(image)
 
       assert_receive %Phoenix.Socket.Broadcast{event: "pull_image", payload: payload}
-      assert payload == %{"name" => image.name, "tag" => image.tag}
+      assert payload == %{"id" => image.id, "name" => image.name, "tag" => image.tag}
     end
 
     test "refresh_image/1 sends a build_image request for a built image" do
@@ -252,6 +333,7 @@ defmodule Hivex.WorkersTest do
       assert_receive %Phoenix.Socket.Broadcast{event: "build_image", payload: payload}
 
       assert payload == %{
+               "id" => image.id,
                "name" => image.name,
                "tag" => image.tag,
                "remote_url" => image.remote_url
