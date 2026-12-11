@@ -187,6 +187,23 @@ defmodule Hivex.Workers do
   end
 
   @doc """
+  Gets worker image.
+
+  ## Examples
+
+      iex> get_worker_image(scope, id)
+      %Image{}
+
+      iex> get_worker_image(scope, id)
+      nil
+
+  """
+  def get_worker_image(%Scope{worker: %Worker{}} = _scope, nil), do: nil
+
+  def get_worker_image(%Scope{worker: %Worker{}} = scope, id),
+    do: Repo.get_by(Image, id: id, worker_id: scope.worker.id)
+
+  @doc """
   Gets a single image.
 
   Image is accessible only by:

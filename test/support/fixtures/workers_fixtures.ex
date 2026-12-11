@@ -59,6 +59,25 @@ defmodule Hivex.WorkersFixtures do
   end
 
   @doc """
+  Generate an image the worker has reported as created.
+
+  A container can only reference a `:created` image, so this is the fixture to
+  reach for whenever one has to back a container. The name is made unique per
+  call because `worker_images` is unique per worker on name and tag, and a
+  single worker usually needs more than one image in a test.
+  """
+  def created_image_fixture(scope, attrs \\ %{}) do
+    attrs = Enum.into(attrs, %{name: "image#{System.unique_integer([:positive])}"})
+
+    {:ok, image} =
+      scope
+      |> image_fixture(attrs)
+      |> Hivex.Workers.update_image_status("ok")
+
+    image
+  end
+
+  @doc """
   Generate a built image.
   """
   def built_image_fixture(scope, attrs \\ %{}) do

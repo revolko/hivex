@@ -2,9 +2,10 @@ defmodule Hivex.Containers.Container do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias Hivex.Workers.Worker
+
   schema "containers" do
     field :name, :string
-    field :image_name, :string
     field :host_port, :string
     field :container_port, :string
     field :proxy_port, :string
@@ -14,7 +15,8 @@ defmodule Hivex.Containers.Container do
       default: :initialized
 
     belongs_to :user, Hivex.Accounts.User
-    belongs_to :worker, Hivex.Workers.Worker
+    belongs_to :worker, Worker
+    belongs_to :image, Worker.Image
 
     timestamps(type: :utc_datetime)
   end
@@ -22,11 +24,27 @@ defmodule Hivex.Containers.Container do
   @doc false
   def changeset(container, attrs, scope) do
     container
-    |> cast(attrs, [:name, :image_name, :host_port, :container_port, :proxy_port])
-    |> validate_required([:name, :image_name, :host_port, :container_port, :proxy_port])
+    |> cast(attrs, [:name, :image_id, :host_port, :container_port, :proxy_port])
+    |> validate_required([:name, :image_id, :host_port, :container_port, :proxy_port])
     |> put_change(:user_id, scope.user.id)
     |> put_change(:worker_id, scope.worker.id)
     |> validate_changeset()
+  end
+
+  def validate_image(%Ecto.Changeset{} = changeset, image) do
+    case {get_change(changeset, :image_id), image} do
+      {nil, _} ->
+        changeset
+
+      {_, nil} ->
+        add_error(changeset, :image_id, "does not exist on the worker")
+
+      {_, %Worker.Image{status: :created}} ->
+        changeset
+
+      {_, %Worker.Image{status: status}} ->
+        add_error(changeset, :image_id, "not created [current status: #{status}]")
+    end
   end
 
   @doc false
@@ -52,5 +70,6 @@ defmodule Hivex.Containers.Container do
     )
     |> assoc_constraint(:user)
     |> assoc_constraint(:worker)
+    |> assoc_constraint(:image)
   end
 end
