@@ -71,7 +71,7 @@ defmodule Hivex.Dispatch do
     send_worker_message(worker.id, "create_container", %{
       "id" => container.id,
       "name" => container.name,
-      "image_name" => container.image_name,
+      "image_name" => "#{container.image.name}:#{container.image.tag}",
       "container_port" => container.container_port,
       "host_port" => container.host_port,
       "proxy_port" => container.proxy_port

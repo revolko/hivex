@@ -12,13 +12,21 @@ defmodule Hivex.WorkersTest do
     @invalid_attrs %{name: nil, access_key_hash: nil}
     @access_key "random_key"
 
-    test "list_workers/1 returns all scoped workers" do
+    test "list_workers/1 returns all workers" do
       scope = user_scope_fixture()
       other_scope = user_scope_fixture()
       worker = worker_fixture(scope, @access_key)
       other_worker = worker_fixture(other_scope, @access_key)
-      assert Workers.list_workers(scope) == [worker]
-      assert Workers.list_workers(other_scope) == [other_worker]
+
+      assert Workers.list_workers(scope) |> Enum.sort(fn a, b -> a.id >= b.id end) == [
+               other_worker,
+               worker
+             ]
+
+      assert Workers.list_workers(other_scope) |> Enum.sort(fn a, b -> a.id >= b.id end) == [
+               other_worker,
+               worker
+             ]
     end
 
     test "get_worker!/2 returns the worker with given id" do
@@ -26,7 +34,7 @@ defmodule Hivex.WorkersTest do
       worker = worker_fixture(scope, @access_key)
       other_scope = user_scope_fixture()
       assert Workers.get_worker!(scope, worker.id) == worker
-      assert_raise Ecto.NoResultsError, fn -> Workers.get_worker!(other_scope, worker.id) end
+      assert Workers.get_worker!(other_scope, worker.id) == worker
     end
 
     test "create_worker/2 with valid data creates a worker" do

@@ -18,22 +18,22 @@ defmodule Hivex.Workers do
   @doc """
   Returns the list of workers.
 
+  TODO: fine grained worker permissions
+
   ## Examples
 
       iex> list_workers(scope)
       [%Worker{}, ...]
 
   """
-  def list_workers(%Scope{user: %User{super: true}}) do
+  def list_workers(_scope) do
     Repo.all(Worker)
-  end
-
-  def list_workers(%Scope{} = scope) do
-    Repo.all_by(Worker, user_id: scope.user.id)
   end
 
   @doc """
   Gets a single worker.
+
+  TODO: fine grained worker permissions
 
   Raises `Ecto.NoResultsError` if the Worker does not exist.
 
@@ -46,13 +46,28 @@ defmodule Hivex.Workers do
       ** (Ecto.NoResultsError)
 
   """
-  def get_worker!(%Scope{user: %User{super: true}}, id) do
+  def get_worker!(_scope, id) do
     Repo.get!(Worker, id)
   end
 
-  def get_worker!(%Scope{} = scope, id) do
-    Repo.get_by!(Worker, id: id, user_id: scope.user.id)
-  end
+  @doc """
+  Gets a owner worker.
+
+  Raises `Ecto.NoResultsError` if the Worker does not exist.
+
+  ## Examples
+
+      iex> get_owned_worker!(scope, 123)
+      %Worker{}
+
+      iex> get_owned_worker!(scope, 456)
+      ** (Ecto.NoResultsError)
+
+  """
+  def get_owned_worker!(%Scope{user: %User{super: true}}, id), do: Repo.get!(Worker, id)
+
+  def get_owned_worker!(%Scope{user: %User{}} = scope, id),
+    do: Repo.get_by!(Worker, id: id, owner_id: scope.user.id)
 
   @doc """
   Creates a worker.
@@ -170,6 +185,23 @@ defmodule Hivex.Workers do
   def list_worker_images(%Scope{worker: %Worker{}} = scope) do
     Repo.all_by(Image, worker_id: scope.worker.id)
   end
+
+  @doc """
+  Gets worker image.
+
+  ## Examples
+
+      iex> get_worker_image(scope, id)
+      %Image{}
+
+      iex> get_worker_image(scope, id)
+      nil
+
+  """
+  def get_worker_image(%Scope{worker: %Worker{}} = _scope, nil), do: nil
+
+  def get_worker_image(%Scope{worker: %Worker{}} = scope, id),
+    do: Repo.get_by(Image, id: id, worker_id: scope.worker.id)
 
   @doc """
   Gets a single image.

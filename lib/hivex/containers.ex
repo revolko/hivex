@@ -8,6 +8,7 @@ defmodule Hivex.Containers do
 
   alias Hivex.Containers.Container
   alias Hivex.Accounts.User
+  alias Hivex.Workers
   alias Hivex.Workers.Worker
   alias Hivex.Accounts.Scope
   alias Hivex.Dispatch
@@ -26,14 +27,14 @@ defmodule Hivex.Containers do
       ** (Ecto.NoResultsError)
   """
   def get_container!(%Scope{user: %User{super: true}}, id),
-    do: Repo.get!(Container, id) |> Repo.preload([:worker])
+    do: Repo.get!(Container, id) |> Repo.preload([:worker, :image])
 
   def get_container!(%Scope{user: %User{}} = scope, id) do
     Repo.one!(
       from c in Container,
         join: w in assoc(c, :worker),
         where: c.id == ^id and (c.user_id == ^scope.user.id or w.owner_id == ^scope.user.id),
-        preload: [worker: w]
+        preload: [:image, worker: w]
     )
   end
 
@@ -62,7 +63,7 @@ defmodule Hivex.Containers do
 
   """
   def list_worker_containers(%Scope{worker: %Worker{}} = scope) do
-    Repo.all_by(Container, worker_id: scope.worker.id)
+    Repo.all_by(Container, worker_id: scope.worker.id) |> Repo.preload([:image])
   end
 
   @doc """
@@ -72,7 +73,7 @@ defmodule Hivex.Containers do
 
       iex> create_container(scope, %{
         name: "name",
-        image_name: "image",
+        image_id: 1,
         host_port: "8080/tcp",
         container_port: "8080/tcp",
         proxy_port: "7080"
@@ -83,10 +84,12 @@ defmodule Hivex.Containers do
       {:error, %Ecto.Changeset{}}
   """
   def create_container(%Scope{worker: %Worker{}} = scope, attrs) do
+    changeset = Container.changeset(%Container{}, attrs, scope)
+    image = Workers.get_worker_image(scope, Ecto.Changeset.get_change(changeset, :image_id))
+
     with {:ok, container} <-
-           %Container{}
-           |> Container.changeset(attrs, scope)
-           |> Repo.insert(),
+           changeset |> Container.validate_image(image) |> Repo.insert(),
+         container <- %{container | image: image},
          :ok <- Dispatch.send_create_container_request(scope.worker, container) do
       {:ok, container}
     end

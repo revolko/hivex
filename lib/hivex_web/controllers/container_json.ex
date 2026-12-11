@@ -19,7 +19,7 @@ defmodule HivexWeb.ContainerJSON do
     %{
       id: container.id,
       name: container.name,
-      image_name: container.image_name,
+      image_name: "#{container.image.name}:#{container.image.tag}",
       host_port: container.host_port,
       container_port: container.container_port,
       proxy_port: container.proxy_port,

@@ -40,7 +40,7 @@ defmodule HivexWeb.WorkerController do
   # end
 
   def delete(conn, %{"id" => id}) do
-    worker = Workers.get_worker!(conn.assigns.current_scope, id)
+    worker = Workers.get_owned_worker!(conn.assigns.current_scope, id)
 
     with {:ok, %Worker{}} <- Workers.delete_worker(worker) do
       send_resp(conn, :no_content, "")
