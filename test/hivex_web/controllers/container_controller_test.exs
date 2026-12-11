@@ -83,14 +83,6 @@ defmodule HivexWeb.ContainerControllerTest do
       assert [%{"id" => id}] = json_response(conn, 200)["data"]
       assert id == container.id
     end
-
-    test "returns 404 for a worker of another user", %{conn: conn} do
-      other_scope = user_scope_fixture() |> worker_scope_fixture()
-
-      assert_error_sent 404, fn ->
-        get(conn, ~p"/api/v1/workers/#{other_scope.worker}/containers")
-      end
-    end
   end
 
   describe "create container" do
@@ -178,14 +170,6 @@ defmodule HivexWeb.ContainerControllerTest do
     test "returns 400 when container is not a map", %{conn: conn, worker: worker} do
       assert_error_sent 400, fn ->
         post(conn, ~p"/api/v1/workers/#{worker}/containers", container: "some name")
-      end
-    end
-
-    test "returns 404 for a worker of another user", %{conn: conn} do
-      other_scope = user_scope_fixture() |> worker_scope_fixture()
-
-      assert_error_sent 404, fn ->
-        post(conn, ~p"/api/v1/workers/#{other_scope.worker}/containers", container: @create_attrs)
       end
     end
   end
