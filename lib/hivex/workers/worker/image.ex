@@ -16,6 +16,8 @@ defmodule Hivex.Workers.Worker.Image do
     belongs_to :user, Hivex.Accounts.User
     belongs_to :worker, Hivex.Workers.Worker
 
+    has_many :containers, Hivex.Containers.Container
+
     timestamps(type: :utc_datetime)
   end
 
@@ -35,6 +37,12 @@ defmodule Hivex.Workers.Worker.Image do
     |> validate_remote_url()
     |> put_change(:create_type, :built)
     |> common_changeset(scope)
+  end
+
+  @doc false
+  def delete_changeset(image) do
+    image
+    |> no_assoc_constraint(:containers)
   end
 
   defp common_changeset(changeset, scope) do

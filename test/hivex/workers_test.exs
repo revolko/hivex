@@ -359,7 +359,7 @@ defmodule Hivex.WorkersTest do
 
     test "delete_image/1 deletes the image" do
       scope = user_scope_fixture() |> worker_scope_fixture()
-      image = image_fixture(scope)
+      image = Workers.get_image!(scope, built_image_fixture(scope).id)
       assert {:ok, %Image{}} = Workers.delete_image(image)
       assert_raise Ecto.NoResultsError, fn -> Workers.get_image!(scope, image.id) end
     end
