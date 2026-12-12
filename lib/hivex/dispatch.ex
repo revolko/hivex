@@ -60,6 +60,23 @@ defmodule Hivex.Dispatch do
   end
 
   @doc """
+  Sends delete image request.
+
+  ## Examples
+
+      iex> send_delete_image_request(worker, image)
+      :ok
+
+  """
+  def send_delete_image_request(%Worker{} = worker, %Image{} = image) do
+    send_worker_message(worker.id, "delete_image", %{
+      "id" => image.id,
+      "name" => image.name,
+      "tag" => image.tag
+    })
+  end
+
+  @doc """
   Sends create container request.
 
   ## Examples

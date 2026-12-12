@@ -320,10 +320,10 @@ defmodule Hivex.Workers do
       {:error, %Ecto.Changeset{}}
 
   """
-  def delete_image(%Image{} = image) do
-    with {:ok, image = %Image{}} <-
-           Repo.delete(image) do
-      # TODO: let worker handle deletes
+  def delete_image(%Image{worker: %Worker{}} = image) do
+    with {:ok, image} <-
+           image |> Ecto.Changeset.change() |> Image.delete_changeset() |> Repo.delete(),
+         :ok <- Dispatch.send_delete_image_request(image.worker, image) do
       {:ok, image}
     end
   end

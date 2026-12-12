@@ -40,6 +40,14 @@ defmodule HivexWeb.ImageController do
     end
   end
 
+  def delete(conn, %{"image_id" => image_id}) do
+    image = Workers.get_image!(conn.assigns.current_scope, image_id)
+
+    with {:ok, %Workers.Worker.Image{}} <- Workers.delete_image(image) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
   defp maybe_set_default_tag(image_params) do
     Map.update(image_params, "tag", "latest", fn tag ->
       case tag do

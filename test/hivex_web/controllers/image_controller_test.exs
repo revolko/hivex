@@ -194,6 +194,27 @@ defmodule HivexWeb.ImageControllerTest do
     end
   end
 
+  describe "delete image" do
+    setup [:create_worker_scope]
+
+    test "deletes image", %{conn: conn, worker_scope: worker_scope} do
+      image = image_fixture(worker_scope)
+
+      conn = delete(conn, ~p"/api/v1/images/#{image}")
+
+      assert response(conn, 204)
+    end
+
+    test "tries deleting image of another user", %{conn: conn} do
+      other_scope = user_scope_fixture() |> worker_scope_fixture()
+      other_image = image_fixture(other_scope)
+
+      assert_error_sent 404, fn ->
+        delete(conn, ~p"/api/v1/images/#{other_image.id}")
+      end
+    end
+  end
+
   defp create_worker_scope(%{scope: scope}) do
     worker_scope = worker_scope_fixture(scope)
 
