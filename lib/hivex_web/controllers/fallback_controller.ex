@@ -24,6 +24,12 @@ defmodule HivexWeb.FallbackController do
     |> render(:"404")
   end
 
+  def call(conn, {:error, {:bad_request, reason}}) do
+    conn
+    |> put_status(:bad_request)
+    |> json(%{"errors" => [reason]})
+  end
+
   def call(conn, {:error, reason}) do
     Logger.error("Unhandled controller error: #{inspect(reason)}")
 

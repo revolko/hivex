@@ -159,6 +159,61 @@ defmodule HivexWeb.ImageControllerTest do
     end
   end
 
+  describe "import image" do
+    setup [:create_worker_scope]
+
+    test "renders image when data is valid", %{conn: conn, worker: worker} do
+      conn =
+        post(conn, ~p"/api/v1/workers/#{worker}/images/import",
+          image: %{
+            name: "nginx",
+            tag: "1.27",
+            archived_image: archived_image_upload_fixture()
+          }
+        )
+
+      assert %{
+               "name" => "nginx",
+               "tag" => "1.27",
+               "remote_url" => nil,
+               "status" => "initialized",
+               "create_type" => "imported"
+             } = json_response(conn, 201)["data"]
+    end
+
+    test "defaults the tag to latest when it is missing", %{conn: conn, worker: worker} do
+      conn =
+        post(conn, ~p"/api/v1/workers/#{worker}/images/import",
+          image: %{name: "nginx", archived_image: archived_image_upload_fixture()}
+        )
+
+      assert %{"tag" => "latest"} = json_response(conn, 201)["data"]
+    end
+
+    test "renders errors when data is invalid", %{conn: conn, worker: worker} do
+      conn =
+        post(conn, ~p"/api/v1/workers/#{worker}/images/import",
+          image: %{name: nil, archived_image: archived_image_upload_fixture()}
+        )
+
+      assert json_response(conn, 422)["errors"]["name"] != nil
+    end
+
+    test "returns 400 when the archived_image is missing", %{conn: conn, worker: worker} do
+      assert_error_sent 400, fn ->
+        post(conn, ~p"/api/v1/workers/#{worker}/images/import", image: %{name: "nginx"})
+      end
+    end
+
+    test "returns 400 when the archived_image is not an upload", %{conn: conn, worker: worker} do
+      assert_error_sent 400, fn ->
+        post(conn, ~p"/api/v1/workers/#{worker}/images/import",
+          image: %{name: "nginx", archived_image: "nginx.tar"}
+        )
+      end
+    end
+  end
+
   describe "refresh image" do
     setup [:create_worker_scope]
 
@@ -182,6 +237,32 @@ defmodule HivexWeb.ImageControllerTest do
                "create_type" => "built",
                "remote_url" => @remote_url
              } = json_response(conn, 202)["data"]
+    end
+
+    test "refreshes an imported image when an archive is attached", %{
+      conn: conn,
+      worker_scope: worker_scope
+    } do
+      image = imported_image_fixture(worker_scope)
+
+      conn =
+        patch(conn, ~p"/api/v1/images/#{image}", %{
+          "image" => %{"archived_image" => archived_image_upload_fixture()}
+        })
+
+      assert %{"status" => "initialized", "create_type" => "imported"} =
+               json_response(conn, 202)["data"]
+    end
+
+    test "returns 400 when an imported image is refreshed without an archive", %{
+      conn: conn,
+      worker_scope: worker_scope
+    } do
+      image = imported_image_fixture(worker_scope)
+
+      conn = patch(conn, ~p"/api/v1/images/#{image}")
+
+      assert json_response(conn, 400)["errors"] == ["missing \"archived_image\""]
     end
 
     test "returns 404 for an image of another user", %{conn: conn} do

@@ -49,7 +49,12 @@ defmodule HivexWeb.Endpoint do
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
   plug Plug.Parsers,
-    parsers: [:urlencoded, :multipart, :json],
+    parsers: [
+      :urlencoded,
+      # increase multipart max length to 1GB
+      {:multipart, length: 1_000_000_000},
+      :json
+    ],
     pass: ["*/*"],
     json_decoder: Phoenix.json_library()
 

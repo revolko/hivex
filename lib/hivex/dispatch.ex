@@ -59,6 +59,21 @@ defmodule Hivex.Dispatch do
     })
   end
 
+  def send_create_image_request(
+        %Worker{} = worker,
+        %Image{create_type: :imported} = image,
+        archived_image
+      ) do
+    send_worker_message(worker.id, "import_image", %{
+      "id" => image.id,
+      "name" => image.name,
+      "tag" => image.tag,
+      # inefficient -- TODO: convert to binary; but fucking works :D
+      # TODO: is it possible to send a file over channel differently??
+      "archived_image" => Base.encode64(archived_image)
+    })
+  end
+
   @doc """
   Sends delete image request.
 

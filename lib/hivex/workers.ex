@@ -284,11 +284,32 @@ defmodule Hivex.Workers do
   end
 
   @doc """
-  Refreshes a image.
+  Sends an import image request to worker.
+
+  ## Examples
+
+      iex> import_image(scope, %{field: value}, archived_image_file_path)
+      {:ok, %Image{}}
+
+      iex> import_image(scope, %{field: bad_value}, archived_image_file_path)
+      {:error, %Ecto.Changeset{}}
+
+      iex> import_image(scope, %{field: bad_value}, bad_file_path)
+      {:error, posix()}
+
+  """
+  def import_image(%Scope{worker: %Worker{}} = scope, attrs, archived_image_file_path) do
+    # TODO: insert first, then read file
+    with {:ok, archived_image} <- File.read(archived_image_file_path) do
+      create_image(scope, attrs, archived_image, &Image.import_changeset/3)
+    end
+  end
+
+  @doc """
+  Refreshes an image.
 
   The refresh is usefull for fixing failed creates and updates of
   the existing images.
-
 
   ## Examples
 
@@ -298,14 +319,60 @@ defmodule Hivex.Workers do
       iex> refresh_image(image)
       {:error, %Ecto.Changeset{}}
 
-  """
-  def refresh_image(%Image{} = image) do
-    image_changeset = Ecto.Changeset.change(image, status: :initialized)
+      iex> refresh_image(image)
+      {:error, {:bad_request, "error reason"}}
 
-    with {:ok, image} <- Repo.update(image_changeset),
-         :ok <- Dispatch.send_create_image_request(image.worker, image) do
-      {:ok, image}
+  """
+  def refresh_image(%Image{create_type: :imported}),
+    do: {:error, {:bad_request, "missing \"archived_image\""}}
+
+  def refresh_image(%Image{} = image) do
+    Repo.transact(fn ->
+      with {:ok, image} <-
+             image |> Ecto.Changeset.change(status: :initialized) |> Repo.update(),
+           :ok <- Dispatch.send_create_image_request(image.worker, image) do
+        {:ok, image}
+      end
+    end)
+  end
+
+  @doc """
+  Refreshes an image with archived_image.
+
+  Usefull only for `:imported` images. For other images use `refresh_image/1`
+
+  ## Examples
+
+      iex> refresh_image(image, archived_image)
+      {:ok, %Image{}}
+
+      iex> refresh_image(image, archived_image)
+      {:error, %Ecto.Changeset{}}
+
+      iex> refresh_image(image, archived_image)
+      {:error, posix()}
+
+  """
+  def refresh_image(%Image{create_type: :imported} = image, archived_image_file_path) do
+    # File is read first to reduce transaction time
+    case File.read(archived_image_file_path) do
+      {:ok, archived_image} ->
+        # transaction "only" ensures that changes are saved only when the message was sent to the channel
+        Repo.transact(fn ->
+          with {:ok, image} <-
+                 image |> Ecto.Changeset.change(status: :initialized) |> Repo.update(),
+               :ok <- Dispatch.send_create_image_request(image.worker, image, archived_image) do
+            {:ok, image}
+          end
+        end)
+
+      error ->
+        error
     end
+  end
+
+  def refresh_image(%Image{} = image, _archived_image_file_path) do
+    refresh_image(image)
   end
 
   @doc """
@@ -349,6 +416,22 @@ defmodule Hivex.Workers do
            |> changeset_fn.(attrs, scope)
            |> Repo.insert(),
          :ok <- Dispatch.send_create_image_request(scope.worker, image) do
+      {:ok, image}
+    end
+  end
+
+  defp create_image(
+         %Scope{worker: %Worker{}} = scope,
+         attrs,
+         archived_image,
+         changeset_fn
+       ) do
+    with {:ok, image = %Image{}} <-
+           %Image{}
+           |> changeset_fn.(attrs, scope)
+           |> Repo.insert(),
+         :ok <-
+           Dispatch.send_create_image_request(scope.worker, image, archived_image) do
       {:ok, image}
     end
   end
