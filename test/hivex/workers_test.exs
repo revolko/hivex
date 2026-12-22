@@ -106,6 +106,7 @@ defmodule Hivex.WorkersTest do
 
     @invalid_attrs %{name: nil, tag: nil}
     @remote_url "https://github.com/hivex/some-image"
+    @archive_content "not a real docker archive"
 
     test "list_worker_images/1 returns all images of the scoped worker" do
       scope = user_scope_fixture() |> worker_scope_fixture()
@@ -285,6 +286,73 @@ defmodule Hivex.WorkersTest do
       assert {:ok, %Image{}} = Workers.build_image(other_scope, attrs)
     end
 
+    test "import_image/3 with valid data creates a image" do
+      valid_attrs = %{name: "some name", tag: "some tag"}
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      assert {:ok, %Image{} = image} =
+               Workers.import_image(scope, valid_attrs, archived_image_fixture())
+
+      assert image.name == "some name"
+      assert image.tag == "some tag"
+      assert image.create_type == :imported
+      assert image.status == :initialized
+      assert image.user_id == scope.user.id
+      assert image.worker_id == scope.worker.id
+    end
+
+    test "import_image/3 with invalid data returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      assert {:error, %Ecto.Changeset{}} =
+               Workers.import_image(scope, @invalid_attrs, archived_image_fixture())
+    end
+
+    test "import_image/3 with the same name and tag twice returns error changeset" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      attrs = %{name: "some name", tag: "some tag"}
+
+      assert {:ok, %Image{}} = Workers.import_image(scope, attrs, archived_image_fixture())
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Workers.import_image(scope, attrs, archived_image_fixture())
+
+      assert %{name: ["this version of the image already exists on this worker"]} =
+               errors_on(changeset)
+    end
+
+    test "import_image/3 with an unreadable archive inserts nothing" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      assert {:error, :enoent} =
+               Workers.import_image(
+                 scope,
+                 %{name: "some name", tag: "some tag"},
+                 "/does/not/exist.tar"
+               )
+
+      assert Workers.list_worker_images(scope) == []
+    end
+
+    test "import_image/3 sends an import_image request carrying the archive" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      archive = archived_image_fixture(@archive_content)
+
+      HivexWeb.Endpoint.subscribe("hive:#{scope.worker.id}")
+
+      assert {:ok, %Image{} = image} =
+               Workers.import_image(scope, %{name: "some name", tag: "some tag"}, archive)
+
+      assert_receive %Phoenix.Socket.Broadcast{event: "import_image", payload: payload}
+
+      assert payload == %{
+               "id" => image.id,
+               "name" => image.name,
+               "tag" => image.tag,
+               "archived_image" => Base.encode64(@archive_content)
+             }
+    end
+
     test "refresh_image/1 resets a failed image back to initialized" do
       scope = user_scope_fixture() |> worker_scope_fixture()
       image = image_fixture(scope)
@@ -355,6 +423,59 @@ defmodule Hivex.WorkersTest do
       image = image_fixture(scope)
 
       assert_raise FunctionClauseError, fn -> Workers.refresh_image(image) end
+    end
+
+    test "refresh_image/1 on an imported image asks for the archive" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = imported_image_fixture(scope)
+      Repo.update!(change(image, status: :failed))
+
+      # the worker cannot re-import without the bytes, so the caller has to
+      # come back through refresh_image/2
+      assert {:error, {:bad_request, "missing \"archived_image\""}} =
+               Workers.refresh_image(image)
+
+      assert Workers.get_image!(scope, image.id).status == :failed
+    end
+
+    test "refresh_image/2 resets an imported image and resends the archive" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+
+      image =
+        scope
+        |> imported_image_fixture()
+        |> change(status: :failed)
+        |> Repo.update!()
+        |> Repo.preload(:worker)
+
+      HivexWeb.Endpoint.subscribe("hive:#{scope.worker.id}")
+
+      assert {:ok, %Image{} = refreshed} =
+               Workers.refresh_image(image, archived_image_fixture(@archive_content))
+
+      assert refreshed.status == :initialized
+      assert refreshed.create_type == :imported
+      assert Workers.get_image!(scope, image.id).status == :initialized
+
+      assert_receive %Phoenix.Socket.Broadcast{event: "import_image", payload: payload}
+
+      assert payload == %{
+               "id" => image.id,
+               "name" => image.name,
+               "tag" => image.tag,
+               "archived_image" => Base.encode64(@archive_content)
+             }
+    end
+
+    test "refresh_image/2 with an unreadable archive leaves the image alone" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = Workers.get_image!(scope, imported_image_fixture(scope).id)
+      Repo.update!(change(image, status: :failed))
+
+      assert {:error, :enoent} = Workers.refresh_image(image, "/does/not/exist.tar")
+
+      # the status is only reset once the archive is in hand
+      assert Workers.get_image!(scope, image.id).status == :failed
     end
 
     test "delete_image/1 deletes the image" do

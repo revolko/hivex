@@ -8,6 +8,7 @@ defmodule Hivex.WorkersFixtures do
 
   @access_key "random_key"
   @remote_url "https://github.com/hivex/some-image"
+  @archive_content "not a real docker archive"
 
   @doc """
   Generate a worker.
@@ -90,5 +91,50 @@ defmodule Hivex.WorkersFixtures do
 
     {:ok, image} = Hivex.Workers.build_image(scope, attrs)
     image
+  end
+
+  @doc """
+  Generate an imported image.
+  """
+  def imported_image_fixture(scope, attrs \\ %{}) do
+    attrs =
+      Enum.into(attrs, %{
+        name: "some name",
+        tag: "some tag"
+      })
+
+    {:ok, image} = Hivex.Workers.import_image(scope, attrs, archived_image_fixture())
+    image
+  end
+
+  @doc """
+  Generate a file standing in for a docker image archive and return its path.
+
+  The contents are never read as a tar, both the context and the worker treat
+  the archive as opaque bytes. The file is removed when the test exits, the
+  same way `Plug.Upload` disposes of a real upload.
+  """
+  def archived_image_fixture(content \\ @archive_content) do
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "hivex-archive-#{System.unique_integer([:positive])}.tar"
+      )
+
+    File.write!(path, content)
+    ExUnit.Callbacks.on_exit(fn -> File.rm(path) end)
+
+    path
+  end
+
+  @doc """
+  Generate the `%Plug.Upload{}` a controller sees for an uploaded archive.
+  """
+  def archived_image_upload_fixture(content \\ @archive_content) do
+    %Plug.Upload{
+      path: archived_image_fixture(content),
+      filename: "image.tar",
+      content_type: "application/x-tar"
+    }
   end
 end

@@ -30,6 +30,37 @@ defmodule HivexWeb.ImageController do
     end
   end
 
+  def archived_import(conn, %{
+        "image" =>
+          %{"archived_image" => %Plug.Upload{path: archived_image_file_path}} = image_params
+      }) do
+    image_params = maybe_set_default_tag(image_params)
+
+    with {:ok, image} <-
+           Workers.import_image(
+             conn.assigns.current_scope,
+             image_params,
+             archived_image_file_path
+           ) do
+      conn
+      |> put_status(:created)
+      |> render(:show, image: image)
+    end
+  end
+
+  def refresh(conn, %{
+        "image_id" => image_id,
+        "image" => %{"archived_image" => %Plug.Upload{path: archived_image_file_path}}
+      }) do
+    image = Workers.get_image!(conn.assigns.current_scope, image_id)
+
+    with {:ok, image} <- Workers.refresh_image(image, archived_image_file_path) do
+      conn
+      |> put_status(:accepted)
+      |> render(:show, image: image)
+    end
+  end
+
   def refresh(conn, %{"image_id" => image_id}) do
     image = Workers.get_image!(conn.assigns.current_scope, image_id)
 

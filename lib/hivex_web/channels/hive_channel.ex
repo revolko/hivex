@@ -73,7 +73,7 @@ defmodule HivexWeb.HiveChannel do
 
   @impl true
   def handle_in(event, %{"id" => id, "status" => status}, socket)
-      when event in ["pull_image", "build_image"] do
+      when event in ["pull_image", "build_image", "import_image"] do
     Logger.info(
       message: "Received reply from the worker",
       event: event,

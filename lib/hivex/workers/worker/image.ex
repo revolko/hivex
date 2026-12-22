@@ -11,7 +11,7 @@ defmodule Hivex.Workers.Worker.Image do
       values: [initialized: 1, created: 2, failed: 3],
       default: :initialized
 
-    field :create_type, Ecto.Enum, values: [pulled: 1, built: 2]
+    field :create_type, Ecto.Enum, values: [pulled: 1, built: 2, imported: 3]
 
     belongs_to :user, Hivex.Accounts.User
     belongs_to :worker, Hivex.Workers.Worker
@@ -36,6 +36,14 @@ defmodule Hivex.Workers.Worker.Image do
     |> validate_required([:remote_url])
     |> validate_remote_url()
     |> put_change(:create_type, :built)
+    |> common_changeset(scope)
+  end
+
+  @doc false
+  def import_changeset(image, attrs, scope) do
+    image
+    |> cast(attrs, [:name, :tag])
+    |> put_change(:create_type, :imported)
     |> common_changeset(scope)
   end
 

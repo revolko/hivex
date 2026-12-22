@@ -52,6 +52,7 @@ defmodule HivexWeb.Router do
       resources "/images", ImageController, only: [:index]
       post "/images/pull", ImageController, :pull
       post "/images/build", ImageController, :build
+      post "/images/import", ImageController, :archived_import
     end
 
     patch "/images/:image_id", ImageController, :refresh
