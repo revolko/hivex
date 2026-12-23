@@ -55,8 +55,8 @@ defmodule HivexWeb.Router do
       post "/images/import", ImageController, :archived_import
     end
 
+    resources "/images", ImageController, only: [:show, :delete]
     patch "/images/:image_id", ImageController, :refresh
-    delete "/images/:image_id", ImageController, :delete
     resources "/containers", ContainerController, only: [:show, :delete]
   end
 
