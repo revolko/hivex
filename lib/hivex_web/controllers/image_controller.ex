@@ -10,6 +10,11 @@ defmodule HivexWeb.ImageController do
     render(conn, :index, images: images)
   end
 
+  def show(conn, %{"id" => id}) do
+    image = Workers.get_image!(conn.assigns.current_scope, id)
+    render(conn, :show, image: image)
+  end
+
   def pull(conn, %{"image" => %{} = image_params}) do
     image_params = maybe_set_default_tag(image_params)
 
@@ -71,7 +76,7 @@ defmodule HivexWeb.ImageController do
     end
   end
 
-  def delete(conn, %{"image_id" => image_id}) do
+  def delete(conn, %{"id" => image_id}) do
     image = Workers.get_image!(conn.assigns.current_scope, image_id)
 
     with {:ok, %Workers.Worker.Image{}} <- Workers.delete_image(image) do

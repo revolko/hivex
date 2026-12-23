@@ -72,6 +72,32 @@ defmodule HivexWeb.HiveChannel do
   end
 
   @impl true
+  def handle_in("delete_image" = event, %{"id" => id, "status" => "ok"}, socket) do
+    Logger.info(
+      message: "Received reply from the worker",
+      event: event,
+      worker_id: socket.assigns.current_scope.worker.id,
+      status: "ok",
+      id: id
+    )
+
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_in("delete_image" = event, %{"id" => id, "status" => status}, socket) do
+    Logger.error(
+      message: "Received reply from the worker",
+      event: event,
+      worker_id: socket.assigns.current_scope.worker.id,
+      status: status,
+      id: id
+    )
+
+    {:noreply, socket}
+  end
+
+  @impl true
   def handle_in(event, %{"id" => id, "status" => status}, socket)
       when event in ["pull_image", "build_image", "import_image"] do
     Logger.info(
