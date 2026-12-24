@@ -84,7 +84,7 @@ defmodule Hivex.Containers do
       {:error, %Ecto.Changeset{}}
   """
   def create_container(%Scope{worker: %Worker{}} = scope, attrs) do
-    changeset = Container.changeset(%Container{}, attrs, scope)
+    changeset = Container.create_changeset(%Container{}, attrs, scope)
     image = Workers.get_worker_image(scope, Ecto.Changeset.get_change(changeset, :image_id))
 
     with {:ok, container} <-

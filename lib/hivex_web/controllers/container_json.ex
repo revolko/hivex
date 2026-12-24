@@ -24,6 +24,7 @@ defmodule HivexWeb.ContainerJSON do
       container_port: container.container_port,
       proxy_port: container.proxy_port,
       status: container.status,
+      private: container.private,
       user_id: container.user_id,
       worker_id: container.worker_id
     }

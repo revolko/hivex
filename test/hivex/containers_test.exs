@@ -68,6 +68,27 @@ defmodule Hivex.ContainersTest do
       assert container.worker_id == scope.worker.id
     end
 
+    test "create_container/2 with valid data creates a private container" do
+      scope = user_scope_fixture() |> worker_scope_fixture()
+      image = created_image_fixture(scope)
+      private_attrs = Map.put(@valid_attrs, :private, true)
+
+      assert {:ok, %Container{} = container} =
+               Containers.create_container(scope, Map.put(private_attrs, :image_id, image.id))
+
+      assert container.name == "some name"
+      assert container.image_id == image.id
+      # the image is returned loaded, the create request is dispatched from it
+      assert container.image.id == image.id
+      assert container.host_port == "8080/tcp"
+      assert container.container_port == "8080/tcp"
+      assert container.proxy_port == nil
+      assert container.status == :initialized
+      assert container.private == true
+      assert container.user_id == scope.user.id
+      assert container.worker_id == scope.worker.id
+    end
+
     test "create_container/2 with invalid data returns error changeset" do
       scope = user_scope_fixture() |> worker_scope_fixture()
       assert {:error, %Ecto.Changeset{}} = Containers.create_container(scope, @invalid_attrs)
