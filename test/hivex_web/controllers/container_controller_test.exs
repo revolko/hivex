@@ -116,6 +116,34 @@ defmodule HivexWeb.ContainerControllerTest do
       assert worker_id == worker.id
     end
 
+    test "renders private container when data is valid", %{
+      conn: conn,
+      worker: worker,
+      image: image,
+      user: user
+    } do
+      conn =
+        post(conn, ~p"/api/v1/workers/#{worker}/containers",
+          container: create_attrs(image, %{"private" => true})
+        )
+
+      assert %{
+               "name" => "some name",
+               "image_name" => image_name,
+               "host_port" => "8080/tcp",
+               "container_port" => "8080/tcp",
+               "proxy_port" => nil,
+               "status" => "initialized",
+               "user_id" => user_id,
+               "worker_id" => worker_id,
+               "private" => true
+             } = json_response(conn, 201)["data"]
+
+      assert image_name == "#{image.name}:#{image.tag}"
+      assert user_id == user.id
+      assert worker_id == worker.id
+    end
+
     test "renders errors when data is invalid", %{conn: conn, worker: worker} do
       conn = post(conn, ~p"/api/v1/workers/#{worker}/containers", container: @invalid_attrs)
 
