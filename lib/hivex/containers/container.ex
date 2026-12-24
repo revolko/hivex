@@ -14,6 +14,8 @@ defmodule Hivex.Containers.Container do
       values: [initialized: 1, created: 2, running: 3, failed: 4],
       default: :initialized
 
+    field :private, :boolean, default: false
+
     belongs_to :user, Hivex.Accounts.User
     belongs_to :worker, Worker
     belongs_to :image, Worker.Image
@@ -22,9 +24,18 @@ defmodule Hivex.Containers.Container do
   end
 
   @doc false
+  def changeset(container, %{"private" => true} = attrs, scope) do
+    container
+    |> cast(attrs, [:name, :image_id, :host_port, :container_port, :private])
+    |> validate_required([:name, :image_id, :host_port, :container_port])
+    |> put_change(:user_id, scope.user.id)
+    |> put_change(:worker_id, scope.worker.id)
+    |> validate_changeset()
+  end
+
   def changeset(container, attrs, scope) do
     container
-    |> cast(attrs, [:name, :image_id, :host_port, :container_port, :proxy_port])
+    |> cast(attrs, [:name, :image_id, :host_port, :container_port, :proxy_port, :private])
     |> validate_required([:name, :image_id, :host_port, :container_port, :proxy_port])
     |> put_change(:user_id, scope.user.id)
     |> put_change(:worker_id, scope.worker.id)

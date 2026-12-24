@@ -106,7 +106,8 @@ defmodule Hivex.Dispatch do
       "image_name" => "#{container.image.name}:#{container.image.tag}",
       "container_port" => container.container_port,
       "host_port" => container.host_port,
-      "proxy_port" => container.proxy_port
+      "proxy_port" => container.proxy_port,
+      "private" => container.private
     })
   end
 
