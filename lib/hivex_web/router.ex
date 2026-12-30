@@ -53,11 +53,13 @@ defmodule HivexWeb.Router do
       post "/images/pull", ImageController, :pull
       post "/images/build", ImageController, :build
       post "/images/import", ImageController, :archived_import
+      resources "/volumes", VolumeController, only: [:index, :create]
     end
 
     resources "/images", ImageController, only: [:show, :delete]
     patch "/images/:image_id", ImageController, :refresh
     resources "/containers", ContainerController, only: [:show, :delete]
+    resources "/volumes", VolumeController, only: [:show, :delete]
   end
 
   scope "/api/v1", HivexWeb do
