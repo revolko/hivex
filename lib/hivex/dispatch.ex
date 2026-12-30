@@ -10,6 +10,7 @@ defmodule Hivex.Dispatch do
   alias Hivex.Workers.Worker
   alias Hivex.Workers.Worker.Image
   alias Hivex.Containers.Container
+  alias Hivex.Volumes.Volume
 
   @doc """
   Disconnects worker from the channel
@@ -115,6 +116,36 @@ defmodule Hivex.Dispatch do
     send_worker_message(worker.id, "delete_container", %{
       "id" => container.id,
       "name" => container.name
+    })
+  end
+
+  @doc """
+  Sends create volume request.
+
+  ## Examples
+
+      iex> send_create_volume_request(worker, container)
+      :ok
+  """
+  def send_create_volume_request(%Worker{} = worker, %Volume{} = volume) do
+    send_worker_message(worker.id, "create_volume", %{
+      "id" => volume.id,
+      "name" => volume.name
+    })
+  end
+
+  @doc """
+  Sends delete volume request.
+
+  ## Examples
+
+      iex> send_delete_volume_request(worker, container)
+      :ok
+  """
+  def send_delete_volume_request(%Worker{} = worker, %Volume{} = volume) do
+    send_worker_message(worker.id, "delete_volume", %{
+      "id" => volume.id,
+      "name" => volume.name
     })
   end
 

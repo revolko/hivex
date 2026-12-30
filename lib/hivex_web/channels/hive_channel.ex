@@ -5,6 +5,7 @@ defmodule HivexWeb.HiveChannel do
 
   alias Hivex.Workers
   alias Hivex.Containers
+  alias Hivex.Volumes
 
   @impl true
   def join("hive:" <> worker_id, _payload, socket) do
@@ -16,7 +17,7 @@ defmodule HivexWeb.HiveChannel do
   end
 
   @impl true
-  def handle_in("delete_container" = event, %{"id" => id, "status" => "ok"}, socket) do
+  def handle_in("delete_" <> _ = event, %{"id" => id, "status" => "ok"}, socket) do
     Logger.info(
       message: "Received reply from the worker",
       event: event,
@@ -29,7 +30,7 @@ defmodule HivexWeb.HiveChannel do
   end
 
   @impl true
-  def handle_in("delete_container" = event, %{"id" => id, "status" => status}, socket) do
+  def handle_in("delete_" <> _ = event, %{"id" => id, "status" => status}, socket) do
     Logger.error(
       message: "Received reply from the worker",
       event: event,
@@ -37,6 +38,36 @@ defmodule HivexWeb.HiveChannel do
       status: status,
       id: id
     )
+
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_in("create_volume" = event, %{"id" => id, "status" => status}, socket) do
+    Logger.info(
+      message: "Received reply from the worker",
+      event: event,
+      worker_id: socket.assigns.current_scope.worker.id,
+      status: status,
+      id: id
+    )
+
+    case Volumes.get_volume(socket.assigns.current_scope, id) do
+      nil ->
+        Logger.error(
+          message: "Failed to update the volume status",
+          reason: "Volume (ID=#{id}) not found"
+        )
+
+      volume ->
+        case Volumes.update_volume_status(volume, status) do
+          {:ok, volume} ->
+            Logger.debug(message: "Volume status updated", volume_id: volume.id)
+
+          {:error, reason} ->
+            Logger.error(message: "Failed to update the volume status", reason: reason)
+        end
+    end
 
     {:noreply, socket}
   end
@@ -67,32 +98,6 @@ defmodule HivexWeb.HiveChannel do
             Logger.error(message: "Failed to update the container status", reason: reason)
         end
     end
-
-    {:noreply, socket}
-  end
-
-  @impl true
-  def handle_in("delete_image" = event, %{"id" => id, "status" => "ok"}, socket) do
-    Logger.info(
-      message: "Received reply from the worker",
-      event: event,
-      worker_id: socket.assigns.current_scope.worker.id,
-      status: "ok",
-      id: id
-    )
-
-    {:noreply, socket}
-  end
-
-  @impl true
-  def handle_in("delete_image" = event, %{"id" => id, "status" => status}, socket) do
-    Logger.error(
-      message: "Received reply from the worker",
-      event: event,
-      worker_id: socket.assigns.current_scope.worker.id,
-      status: status,
-      id: id
-    )
 
     {:noreply, socket}
   end
