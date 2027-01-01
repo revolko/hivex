@@ -101,6 +101,17 @@ defmodule Hivex.Dispatch do
       :ok
   """
   def send_create_container_request(%Worker{} = worker, %Container{} = container) do
+    mounts =
+      container.mounts
+      |> Enum.map(fn mount ->
+        %{
+          "Target" => mount.target,
+          "Source" => mount.volume.name,
+          "Type" => "volume",
+          "ReadOnly" => mount.read_only
+        }
+      end)
+
     send_worker_message(worker.id, "create_container", %{
       "id" => container.id,
       "name" => container.name,
@@ -108,7 +119,8 @@ defmodule Hivex.Dispatch do
       "container_port" => container.container_port,
       "host_port" => container.host_port,
       "proxy_port" => container.proxy_port,
-      "private" => container.private
+      "private" => container.private,
+      "mounts" => mounts
     })
   end
 

@@ -12,6 +12,8 @@ defmodule Hivex.Volumes.Volume do
     belongs_to :user, Hivex.Accounts.User
     belongs_to :worker, Hivex.Workers.Worker
 
+    has_many :mounted_containers, Hivex.Containers.ContainersMounts
+
     timestamps(type: :utc_datetime)
   end
 
