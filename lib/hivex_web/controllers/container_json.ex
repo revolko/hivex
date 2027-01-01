@@ -25,6 +25,11 @@ defmodule HivexWeb.ContainerJSON do
       proxy_port: container.proxy_port,
       status: container.status,
       private: container.private,
+      mounts:
+        container.mounts
+        |> Enum.map(fn mount ->
+          %{target: mount.target, volume_id: mount.volume_id, read_only: mount.read_only}
+        end),
       user_id: container.user_id,
       worker_id: container.worker_id
     }

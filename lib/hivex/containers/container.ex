@@ -20,6 +20,8 @@ defmodule Hivex.Containers.Container do
     belongs_to :worker, Worker
     belongs_to :image, Worker.Image
 
+    has_many :mounts, Hivex.Containers.ContainersMounts
+
     timestamps(type: :utc_datetime)
   end
 
@@ -42,6 +44,9 @@ defmodule Hivex.Containers.Container do
     |> validate_required([:name, :image_id, :host_port, :container_port, :private])
     |> put_change(:user_id, scope.user.id)
     |> put_change(:worker_id, scope.worker.id)
+    |> cast_assoc(:mounts,
+      with: &Hivex.Containers.ContainersMounts.changeset(&1, &2, scope)
+    )
     |> changeset(attrs, scope)
   end
 

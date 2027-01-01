@@ -63,8 +63,19 @@ defmodule Hivex.Volumes do
       nil
 
   """
+  def get_volume(%Scope{} = _scope, nil),
+    do: nil
+
   def get_volume(%Scope{user: nil, worker: %Worker{}} = scope, id),
     do: Repo.get_by(Volume, id: id, worker_id: scope.worker.id)
+
+  def get_volume(%Scope{user: %User{super: true}, worker: %Worker{}} = scope, id) do
+    Repo.get_by(Volume, id: id, worker_id: scope.worker.id)
+  end
+
+  def get_volume(%Scope{user: %User{}, worker: %Worker{}} = scope, id) do
+    Repo.get_by(Volume, id: id, user_id: scope.user.id, worker_id: scope.worker.id)
+  end
 
   @doc """
   Creates a volume.
@@ -100,9 +111,15 @@ defmodule Hivex.Volumes do
       {:error, %Ecto.Changeset{}}
 
   """
-  def delete_volume(%Volume{} = volume) do
+  def delete_volume(%Volume{worker: %Worker{}} = volume) do
     with {:ok, volume = %Volume{}} <-
-           Repo.delete(volume),
+           volume
+           |> Ecto.Changeset.change()
+           |> Ecto.Changeset.foreign_key_constraint(:mounted_containers,
+             name: :containers_mounts_volume_id_fkey,
+             message: "cannot delete mounted volume"
+           )
+           |> Repo.delete(),
          :ok <- Dispatch.send_delete_volume_request(volume.worker, volume) do
       {:ok, volume}
     end

@@ -7,6 +7,7 @@ defmodule Hivex.Containers do
   alias Hivex.Repo
 
   alias Hivex.Containers.Container
+  alias Hivex.Containers.ContainersMounts
   alias Hivex.Accounts.User
   alias Hivex.Workers
   alias Hivex.Workers.Worker
@@ -27,14 +28,14 @@ defmodule Hivex.Containers do
       ** (Ecto.NoResultsError)
   """
   def get_container!(%Scope{user: %User{super: true}}, id),
-    do: Repo.get!(Container, id) |> Repo.preload([:worker, :image])
+    do: Repo.get!(Container, id) |> Repo.preload([:worker, :image, :mounts])
 
   def get_container!(%Scope{user: %User{}} = scope, id) do
     Repo.one!(
       from c in Container,
         join: w in assoc(c, :worker),
         where: c.id == ^id and (c.user_id == ^scope.user.id or w.owner_id == ^scope.user.id),
-        preload: [:image, worker: w]
+        preload: [:mounts, :image, worker: w]
     )
   end
 
@@ -63,7 +64,7 @@ defmodule Hivex.Containers do
 
   """
   def list_worker_containers(%Scope{worker: %Worker{}} = scope) do
-    Repo.all_by(Container, worker_id: scope.worker.id) |> Repo.preload([:image])
+    Repo.all_by(Container, worker_id: scope.worker.id) |> Repo.preload([:image, :mounts])
   end
 
   @doc """
@@ -89,7 +90,8 @@ defmodule Hivex.Containers do
 
     with {:ok, container} <-
            changeset |> Container.validate_image(image) |> Repo.insert(),
-         container <- %{container | image: image},
+         container = container |> Repo.preload(mounts: :volume),
+         container = %{container | image: image},
          :ok <- Dispatch.send_create_container_request(scope.worker, container) do
       {:ok, container}
     end
