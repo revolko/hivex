@@ -73,6 +73,8 @@ config :logger, :default_formatter,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+config :phoenix, :filter_parameters, ["env", "password"]
+
 # Swagger config
 config :hivex, :phoenix_swagger,
   swagger_files: %{

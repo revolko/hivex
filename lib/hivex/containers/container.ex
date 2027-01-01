@@ -15,6 +15,10 @@ defmodule Hivex.Containers.Container do
       default: :initialized
 
     field :private, :boolean, default: false
+    # TODO: as long as secrets are not supported, do not store ENV to DB
+    # ENV is used to pass secrets to containers for the time being
+    # and I don't want to have foreing secrets stored in hivex DB
+    field :env, {:array, :string}, virtual: true, redact: true, default: []
 
     belongs_to :user, Hivex.Accounts.User
     belongs_to :worker, Worker
@@ -40,8 +44,8 @@ defmodule Hivex.Containers.Container do
 
   def create_changeset(container, attrs, scope) do
     container
-    |> cast(attrs, [:name, :image_id, :host_port, :container_port, :private])
-    |> validate_required([:name, :image_id, :host_port, :container_port, :private])
+    |> cast(attrs, [:name, :image_id, :host_port, :container_port, :private, :env])
+    |> validate_required([:name, :image_id, :host_port, :container_port, :private, :env])
     |> put_change(:user_id, scope.user.id)
     |> put_change(:worker_id, scope.worker.id)
     |> cast_assoc(:mounts,
