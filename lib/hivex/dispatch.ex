@@ -120,7 +120,8 @@ defmodule Hivex.Dispatch do
       "host_port" => container.host_port,
       "proxy_port" => container.proxy_port,
       "private" => container.private,
-      "mounts" => mounts
+      "mounts" => mounts,
+      "env" => container.env
     })
   end
 
