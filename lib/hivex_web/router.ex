@@ -28,6 +28,10 @@ defmodule HivexWeb.Router do
     plug :assign_current_scope
   end
 
+  pipeline :ensure_super do
+    plug :ensure_super_user
+  end
+
   pipeline :add_worker_scope do
     plug :assign_worker_scope
   end
@@ -36,6 +40,12 @@ defmodule HivexWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+  end
+
+  scope "/api/v1", HivexWeb do
+    pipe_through [:api, :ensure_auth, :ensure_super]
+
+    post "/users/register", UserRegistrationController, :create
   end
 
   scope "/api/v1", HivexWeb do
@@ -67,7 +77,6 @@ defmodule HivexWeb.Router do
 
     post "/users/log-in", UserSessionController, :create
     get "/users/log-in/:token", UserSessionController, :create
-    post "/users/register", UserRegistrationController, :create
   end
 
   scope "/api/v1" do
@@ -117,5 +126,12 @@ defmodule HivexWeb.Router do
       :current_scope,
       Hivex.Workers.scope_worker!(conn.assigns.current_scope, worker_id)
     )
+  end
+
+  defp ensure_super_user(conn, _opts) do
+    case conn.assigns.current_scope.user do
+      %Hivex.Accounts.User{super: true} -> conn
+      _ -> conn |> Plug.Conn.send_resp(:forbidden, "forbidden") |> Plug.Conn.halt()
+    end
   end
 end
