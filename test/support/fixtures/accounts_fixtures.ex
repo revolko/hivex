@@ -41,6 +41,13 @@ defmodule Hivex.AccountsFixtures do
     user
   end
 
+  def super_user_fixture(attrs \\ %{}) do
+    attrs
+    |> user_fixture()
+    |> Ecto.Changeset.change(super: true)
+    |> Hivex.Repo.update!()
+  end
+
   def user_scope_fixture do
     user = user_fixture()
     user_scope_fixture(user)

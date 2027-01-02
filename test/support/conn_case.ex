@@ -47,7 +47,22 @@ defmodule HivexWeb.ConnCase do
   test context.
   """
   def register_and_log_in_user(%{conn: conn} = context) do
-    user = Hivex.AccountsFixtures.user_fixture()
+    register_and_log_in(conn, context, Hivex.AccountsFixtures.user_fixture())
+  end
+
+  @doc """
+  Setup helper that registers and logs in a super user.
+
+      setup :register_and_log_in_super_user
+
+  Same as `register_and_log_in_user/1`, but the user has the `super` flag set,
+  which is required by the routes piped through `:ensure_super`.
+  """
+  def register_and_log_in_super_user(%{conn: conn} = context) do
+    register_and_log_in(conn, context, Hivex.AccountsFixtures.super_user_fixture())
+  end
+
+  defp register_and_log_in(conn, context, user) do
     scope = Hivex.Accounts.Scope.for_user(user)
 
     opts =
